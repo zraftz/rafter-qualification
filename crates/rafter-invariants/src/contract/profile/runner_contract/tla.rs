@@ -105,7 +105,7 @@ pub(super) fn validate(profile: &str, runner: &RunnerContract) -> Result<(), Str
     }
 
     let valid = match profile {
-        "pr" => valid_pr(&contract),
+        "pr" | "release" => valid_pr(&contract),
         "nightly" => valid_nightly(&contract),
         "weekly" => valid_weekly(&contract),
         _ => false,

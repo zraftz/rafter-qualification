@@ -1,0 +1,336 @@
+{
+  "schema_version": 10,
+  "reviewed_ids": [
+    "ST-01",
+    "EL-01",
+    "EL-02",
+    "EL-03",
+    "EL-04",
+    "EL-05",
+    "EL-06",
+    "EL-07",
+    "EL-08",
+    "LG-01",
+    "LG-02",
+    "LG-03",
+    "LG-04",
+    "LG-05",
+    "CM-01",
+    "CM-02",
+    "CM-03",
+    "AP-01",
+    "AP-02",
+    "MB-01",
+    "MB-02",
+    "MB-03",
+    "MB-04",
+    "MB-05",
+    "MB-06",
+    "MB-07",
+    "RD-01",
+    "RD-02",
+    "RD-03",
+    "RD-04",
+    "RD-05",
+    "RD-06",
+    "PS-01",
+    "PS-02",
+    "PS-03",
+    "PS-04",
+    "SS-01",
+    "SS-02",
+    "SS-03",
+    "SS-04",
+    "SS-05",
+    "LV-01",
+    "LV-02",
+    "LV-03"
+  ],
+  "profiles": {
+    "release": {
+      "description": "Deterministic release evidence for the exact component pins with lease reads disabled.",
+      "evidence_policy": "all_matching_registry_evidence",
+      "clause_policy": "all_required_clauses",
+      "required_clause_strength": "direct",
+      "required_layers": [
+        "tests",
+        "simulator",
+        "tla"
+      ],
+      "required_strengths": [
+        "direct",
+        "e2e"
+      ],
+      "canonical_minimum_independent_layers": 2,
+      "runners": {
+        "tests": {
+          "producer": "rafter-invariants-tests-v14",
+          "command": [
+            "cargo",
+            "run",
+            "--locked",
+            "-p",
+            "rafter-invariants",
+            "--",
+            "run",
+            "--profile",
+            "release",
+            "--layer",
+            "tests"
+          ],
+          "configuration": {
+            "build": "locked-no-default-features",
+            "compile_timeout": "10m",
+            "discovery": "libtest-executable",
+            "discovery_timeout": "2m",
+            "execution": "exact-single-threaded",
+            "execution_timeout": "5m",
+            "failure_contract": "typed-oracle-libtest-v4",
+            "finalization_reserve": "3m",
+            "kill_confirmation_timeout": "5s",
+            "layer_timeout": "40m",
+            "receipt_finalization_allowance": "5s",
+            "scale": "release",
+            "termination_grace": "30s"
+          },
+          "minimum_observed_checks": 82,
+          "require_peak_rss": true
+        },
+        "simulator": {
+          "producer": "rafter-invariants-simulator-v19",
+          "command": [
+            "cargo",
+            "run",
+            "--locked",
+            "-p",
+            "rafter-invariants",
+            "--",
+            "run",
+            "--profile",
+            "release",
+            "--layer",
+            "simulator"
+          ],
+          "configuration": {
+            "build": "release-and-test-locked",
+            "compile_timeout": "10m",
+            "completion": "frontier-and-semantic-floor",
+            "detector_proof": "inherited-descriptor-pre-body-secret-v3",
+            "execution_contract": "rafter-soak-execution-v1",
+            "finalization_reserve": "3m",
+            "kill_confirmation_timeout": "5s",
+            "layer_timeout": "40m",
+            "liveness_report_binding": "typed-canonical-json-sha256-v3",
+            "model_profile": "fast+raft-soak",
+            "model_timeout_policy": "remaining-layer-budget",
+            "receipt_finalization_allowance": "5s",
+            "seed_policy": "curated-0x9103-through-0x9106",
+            "snapshot_catchup_probe": "required",
+            "soak_steps": "320",
+            "state_floors": "per-evidence",
+            "termination_grace": "30s"
+          },
+          "simulator_checks": {
+            "raft-commit": {
+              "minimum_protocol_states": 96000,
+              "minimum_verifier_states": 101000,
+              "required_observations": [
+                "commit_floor_advances",
+                "same_term_leader_log_growth"
+              ]
+            },
+            "raft-commit-production": {
+              "minimum_protocol_states": 500,
+              "minimum_verifier_states": 600,
+              "required_observations": [
+                "eligible_leader_certificates",
+                "pre_vote_request_deliveries",
+                "production_config_commit_observed"
+              ]
+            },
+            "raft-commit-seeded": {
+              "minimum_protocol_states": 10,
+              "minimum_verifier_states": 10,
+              "required_observations": [
+                "cross_epoch_execution_witness_pairs",
+                "multiple_ordered_applies_same_epoch"
+              ]
+            },
+            "raft-commit-window1": {
+              "minimum_protocol_states": 96000,
+              "minimum_verifier_states": 101000,
+              "required_observations": [
+                "commit_floor_advances",
+                "same_term_leader_log_growth",
+                "window_one_backpressure_observed"
+              ]
+            },
+            "raft-election": {
+              "minimum_protocol_states": 14000,
+              "minimum_verifier_states": 18000,
+              "required_observations": [
+                "election_certificates",
+                "same_term_vote_reobservations"
+              ]
+            },
+            "raft-election-prevote": {
+              "minimum_protocol_states": 13900,
+              "minimum_verifier_states": 13900,
+              "required_observations": [
+                "pre_vote_request_deliveries",
+                "stale_pre_vote_responses"
+              ]
+            },
+            "raft-leadership-noop-seeded": {
+              "minimum_protocol_states": 96000,
+              "minimum_verifier_states": 101000,
+              "required_observations": [
+                "current_term_commit_covering_prior_term_prefix"
+              ]
+            },
+            "raft-membership": {
+              "minimum_protocol_states": 44000,
+              "minimum_verifier_states": 44000,
+              "required_observations": [
+                "committed_configuration_advances",
+                "configuration_proposal_predecessor_checks"
+              ]
+            },
+            "raft-membership-restart-snapshot": {
+              "minimum_protocol_states": 40,
+              "minimum_verifier_states": 40,
+              "required_observations": [
+                "durable_restart_comparisons",
+                "joint_election_certificates",
+                "snapshot_transfer_identities_checked",
+                "joint_config_restart_snapshot_recovered"
+              ]
+            },
+            "raft-read-index": {
+              "minimum_protocol_states": 29000,
+              "minimum_verifier_states": 30000,
+              "required_observations": [
+                "completed_write_before_read_histories",
+                "matched_read_grant_registrations"
+              ]
+            },
+            "raft-restart-snapshot": {
+              "minimum_protocol_states": 14000,
+              "minimum_verifier_states": 15000,
+              "required_observations": [
+                "durable_restart_comparisons",
+                "snapshot_transfer_identities_checked"
+              ]
+            },
+            "raft-semantic-witnesses": {
+              "minimum_protocol_states": 9,
+              "minimum_verifier_states": 9,
+              "required_observations": [
+                "nonvoter_vote_decisions",
+                "post_append_joint_commit_certificates"
+              ]
+            },
+            "raft-quorum-read": {
+              "minimum_protocol_states": 2000,
+              "minimum_verifier_states": 3000,
+              "required_observations": [
+                "completed_write_before_read_histories",
+                "pre_vote_request_deliveries",
+                "requested_lease_fresh_quorum_observed"
+              ]
+            }
+          },
+          "minimum_observed_checks": 79,
+          "require_peak_rss": true
+        },
+        "tla": {
+          "producer": "rafter-invariants-tla-v16",
+          "command": [
+            "cargo",
+            "run",
+            "--locked",
+            "-p",
+            "rafter-invariants",
+            "--",
+            "run",
+            "--profile",
+            "release",
+            "--layer",
+            "tla"
+          ],
+          "configuration": {
+            "config": "RaftCi.cfg",
+            "detector_negative": "required",
+            "finalization_reserve": "2m",
+            "fp": "0",
+            "fp_mem": "0.45",
+            "java_major": "21",
+            "kill_confirmation_timeout": "5s",
+            "max_heap": "8g",
+            "minimum_distinct_states": "36058645",
+            "minimum_generated_states": "255177640",
+            "module": "Raft.tla",
+            "primary_completion": "gating-frontier-exhausted",
+            "receipt_finalization_allowance": "5s",
+            "seed": "2026071101",
+            "soft_timeout": "310m",
+            "symmetry": "nodes-values-read-requests-product",
+            "termination_grace": "30s",
+            "tool_asset_id": "510788686",
+            "tool_mode": "required",
+            "tool_sha256": "ab323b79802aedc3203b3f9af37c6aca3ed43f4e0225b36f2aa77b26de46c05f",
+            "total_timeout": "338m",
+            "trace_sample": "required",
+            "workers": "4"
+          },
+          "obligations": [
+            {
+              "id": "core-replication",
+              "config": "RaftCoreObligation.cfg",
+              "completion": "frontier-exhausted",
+              "minimum_generated_states": 113201,
+              "minimum_distinct_states": 20282,
+              "soft_timeout": "4m",
+              "seed": "2026081101"
+            },
+            {
+              "id": "read-fencing",
+              "config": "RaftReadObligation.cfg",
+              "completion": "frontier-exhausted",
+              "minimum_generated_states": 592279,
+              "minimum_distinct_states": 98948,
+              "soft_timeout": "6m",
+              "seed": "2026081101"
+            }
+          ],
+          "minimum_observed_checks": 1,
+          "require_peak_rss": true
+        }
+      }
+    }
+  },
+  "verifiers": {
+    "release": {
+      "detector_replay": {
+        "policy": "authenticated-projected-release-fresh-execution-v1",
+        "source": "private-authenticated-snapshot",
+        "build": "locked-offline-authenticated-directory-source-no-default-features-v1",
+        "target_directory": "fresh-private-directory",
+        "fixture_inventory": "all-profile-selected-direct-simulator-fixtures",
+        "challenge": "inherited-descriptor-pre-body-secret-v3",
+        "artifact_policy": "json-and-process-logs",
+        "required_inventory_sha256": "source-derived",
+        "required_registry_packages": 0,
+        "maximum_registry_archive_bytes": 268435456,
+        "maximum_registry_expanded_bytes": 2147483648,
+        "maximum_registry_entries": 250000,
+        "required_unique_fixtures": 0,
+        "required_evidence_bindings": 0,
+        "required_targets": 0,
+        "compile_timeout_seconds": 600,
+        "fixture_timeout_seconds": 30,
+        "total_timeout_seconds": 1800
+      }
+    }
+  }
+}

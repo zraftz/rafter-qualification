@@ -101,7 +101,7 @@ fn expected_simulator_invocations(
     configuration: &SimulatorRunnerConfiguration,
 ) -> Result<Vec<(String, Vec<String>)>, AggregateError> {
     match bundle.profile.as_str() {
-        "pr" => Ok(vec![
+        "pr" | "release" => Ok(vec![
             (
                 "fast".to_owned(),
                 vec!["--profile".to_owned(), "fast".to_owned()],

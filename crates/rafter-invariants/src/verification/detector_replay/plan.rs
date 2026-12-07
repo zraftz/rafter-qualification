@@ -58,6 +58,17 @@ fn prepare_inner(
     source_root: &Path,
     deadline: Option<std::time::Instant>,
 ) -> Result<DetectorReplayPlan, String> {
+    let replay = build_inventory(catalog, profile, source_root, deadline)?;
+    require_reviewed_inventory(&replay, contract)?;
+    Ok(replay)
+}
+
+pub(super) fn build_inventory(
+    catalog: &Catalog,
+    profile: &ProfileContract,
+    source_root: &Path,
+    deadline: Option<std::time::Instant>,
+) -> Result<DetectorReplayPlan, String> {
     let candidates = candidates(catalog, profile)?;
     let canonical_root = fs::canonicalize(source_root)
         .map_err(|error| format!("canonicalize replay source root: {error}"))?;
@@ -100,7 +111,6 @@ fn prepare_inner(
     }
     let replay = DetectorReplayPlan::new(targets);
     require_time(deadline)?;
-    require_reviewed_inventory(&replay, contract)?;
     Ok(replay)
 }
 

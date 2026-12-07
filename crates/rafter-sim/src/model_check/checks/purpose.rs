@@ -5,7 +5,7 @@
 //! as coverage-not-reached rather than a pass, so a check cannot go green by
 //! exploring a state space in which its property is vacuous.
 
-use rafter::NodeConfig;
+use rafter::{NodeConfig, NodeId};
 
 use crate::Cluster;
 
@@ -14,7 +14,8 @@ use super::super::{
     explorers::CommitSafetyExplorer,
     helpers::{self, summarize},
     observations::Observation,
-    state::ExplorationState,
+    scheduling::Operation,
+    state::{apply_to_state, ExplorationState},
     Bounds, Failure, FailureKind, StateSummary, Summary,
 };
 
@@ -69,26 +70,76 @@ pub fn check_raft_window_one_backpressure_safety(
     )
 }
 
-/// Requires the bounded read exploration to complete a registered read.
-///
-/// The profile requests leases against a kernel that uses quorum reads.
+/// Requires registered reads and checks that requesting a lease never reuses
+/// a previously confirmed quorum to grant the next read locally.
 ///
 /// # Errors
 ///
 /// Returns [`Failure`] for a protocol violation, harness error, or missing
-/// read grant.
+/// fresh-quorum read.
 pub fn check_raft_quorum_read_safety(
     configs: Vec<NodeConfig>,
     bounds: Bounds,
 ) -> Result<Summary, Failure> {
-    let initial_state = summarize(&Cluster::new(configs.clone()));
-    let summary = check_raft_read_index_safety(configs, bounds)?;
-    require_observation(
-        summary,
+    let configs: Vec<_> = configs
+        .into_iter()
+        .map(|config| config.with_lease_reads(true))
+        .collect();
+    let leader = NodeId(1);
+    let needs_remote_quorum = configs
+        .iter()
+        .any(|config| config.id() == leader && config.quorum_size() > 1);
+    let mut state = ExplorationState::new(Cluster::new(configs.clone()));
+    helpers::elect_node_one_in_state(&mut state);
+    helpers::propose_to_node_one_and_deliver_in_state(&mut state);
+    for request_id in 1..=2 {
+        let granted_before = state.cluster().read_grants().len();
+        apply_to_state(
+            &mut state,
+            Operation::ReadIndex {
+                to: leader,
+                request_id,
+            },
+        );
+        if state.cluster().read_lease_active(leader)
+            || (needs_remote_quorum && state.cluster().read_grants().len() != granted_before)
+        {
+            return Err(Failure {
+                kind: FailureKind::InvariantViolation,
+                invariant: catalog::RD_05_QUORUM_READS_WITH_LEASES_DISABLED,
+                message: format!("read {request_id} reused a prior quorum or activated a lease"),
+                trace: Vec::new(),
+                state: summarize(state.cluster()),
+            });
+        }
+        helpers::deliver_all_in_state(&mut state);
+        if state.cluster().read_lease_active(leader)
+            || state.cluster().read_grants().len() != granted_before + 1
+            || state.cluster().read_grants()[granted_before].request_id != request_id
+        {
+            return Err(Failure {
+                kind: FailureKind::CoverageNotReached,
+                invariant: catalog::RD_05_QUORUM_READS_WITH_LEASES_DISABLED,
+                message: format!(
+                    "expected exactly one fresh-quorum grant for read {request_id} and no lease"
+                ),
+                trace: Vec::new(),
+                state: summarize(state.cluster()),
+            });
+        }
+    }
+    let mut summary = require_observation(
+        check_raft_read_index_safety(configs, bounds)?,
         Observation::RegisteredReadGrants,
         catalog::RD_03_READ_BARRIER_COVERS_COMMITTED_FLOOR,
-        initial_state,
-    )
+        summarize(state.cluster()),
+    )?;
+    if needs_remote_quorum {
+        summary
+            .observations
+            .mark(Observation::RequestedLeaseFreshQuorumObserved);
+    }
+    Ok(summary)
 }
 
 pub(super) fn require_observation(

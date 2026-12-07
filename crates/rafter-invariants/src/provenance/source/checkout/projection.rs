@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::{command_output_at, command_output_raw_at, CheckoutCommandRunner};
 
 pub(crate) const TREE_ENV: &str = "RAFTER_INVARIANT_SOURCE_TREE";
-pub(super) const CONTRACT: &str = "git-projected-worktree-raw-v1";
+pub(crate) const CONTRACT: &str = "git-projected-worktree-raw-v1";
 
 #[derive(Debug, Eq, PartialEq)]
 pub(super) struct Identity {

@@ -19,6 +19,12 @@ pub(super) fn apply(
     };
     let contract = &verifier.detector_replay;
     let inventory = detector_replay::required_evidence(request.catalog, profile_contract);
+    if profile == "release" && inventory.is_empty() {
+        intake.extend_defects([super::IntakeDefect::unverifiable(
+            "release policy selected no direct simulator detector evidence",
+        )]);
+        return;
+    }
     let assessment = execute(
         request,
         source_state,
@@ -57,30 +63,43 @@ fn execute(
     };
     let deadlines = detector_replay::deadlines(contract)?;
     let receipts = source_verifier.replay_receipts()?;
-    let replay = match detector_replay::prepare_bounded(
-        request.catalog,
-        profile_contract,
-        contract,
-        source_verifier.source_root(),
-        deadlines.work(),
-    ) {
-        Ok(replay) => replay,
-        Err(error) => {
-            return detector_replay::publish_preparation_failure(
-                detector_replay::PreparationFailureRequest {
-                    inventory: inventory.to_vec(),
-                    replay: None,
-                    receipts,
-                    contract,
-                    profile,
-                    source_ref: request.source_ref,
-                    registry: None,
-                    message: &format!("prepare detector replay inventory: {error}"),
-                    deadlines,
-                },
-            );
+    let (replay, effective_contract) = if profile == "release" {
+        detector_replay::bind_projected_plan_inputs(source_verifier, request.active_plan)?;
+        let (replay, effective) =
+            detector_replay::prepare_projected_release(source_verifier, contract, deadlines.work())
+                .map_err(|error| format!("prepare release-specific detector replay: {error}"))?;
+        if !detector_replay::matches_projected_evidence(&replay, inventory) {
+            return Err("projected release inventory differs from the active evidence plan".into());
         }
+        (replay, Some(effective))
+    } else {
+        let replay = match detector_replay::prepare_bounded(
+            request.catalog,
+            profile_contract,
+            contract,
+            source_verifier.source_root(),
+            deadlines.work(),
+        ) {
+            Ok(replay) => replay,
+            Err(error) => {
+                return detector_replay::publish_preparation_failure(
+                    detector_replay::PreparationFailureRequest {
+                        inventory: inventory.to_vec(),
+                        replay: None,
+                        receipts,
+                        contract,
+                        profile,
+                        source_ref: request.source_ref,
+                        registry: None,
+                        message: &format!("prepare detector replay inventory: {error}"),
+                        deadlines,
+                    },
+                );
+            }
+        };
+        (replay, None)
     };
+    let contract = effective_contract.as_ref().unwrap_or(contract);
     let source = match source_verifier.prepare_compilation_source(
         crate::verification::source::RegistryMaterializationPolicy {
             required_packages: contract.required_registry_packages,

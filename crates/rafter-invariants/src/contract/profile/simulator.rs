@@ -103,16 +103,17 @@ impl SimulatorRunnerConfiguration {
             return Err("shared build, execution, liveness, or step policy is unsupported");
         }
         match profile {
-            "pr" if self.completion == "frontier-and-semantic-floor"
-                && self.model_profile == "fast+raft-soak"
-                && self.seed_policy == "curated-0x9103-through-0x9106"
-                && self.seed_count.is_none()
-                && self.layer_timeout == "40m"
-                && self.finalization_reserve == "3m"
-                && self.soak_steps == PR_SOAK_STEPS
-                && self.snapshot_catchup_probe.as_deref() == Some("required")
-                && self.canonical_check_binding.is_none()
-                && self.state_floors == SimulatorStateFloors::PerEvidence =>
+            "pr" | "release"
+                if self.completion == "frontier-and-semantic-floor"
+                    && self.model_profile == "fast+raft-soak"
+                    && self.seed_policy == "curated-0x9103-through-0x9106"
+                    && self.seed_count.is_none()
+                    && self.layer_timeout == "40m"
+                    && self.finalization_reserve == "3m"
+                    && self.soak_steps == PR_SOAK_STEPS
+                    && self.snapshot_catchup_probe.as_deref() == Some("required")
+                    && self.canonical_check_binding.is_none()
+                    && self.state_floors == SimulatorStateFloors::PerEvidence =>
             {
                 Ok(())
             }
@@ -135,7 +136,9 @@ impl SimulatorRunnerConfiguration {
             {
                 Ok(())
             }
-            "pr" | "nightly" | "weekly" => Err("profile-specific simulator policy is inconsistent"),
+            "pr" | "release" | "nightly" | "weekly" => {
+                Err("profile-specific simulator policy is inconsistent")
+            }
             _ => Err("simulator profile is unsupported"),
         }
     }
@@ -183,7 +186,7 @@ pub(crate) fn validate_check_contracts(
             Err("simulator check contracts may only appear on the simulator runner".to_owned())
         };
     }
-    if profile != "pr" {
+    if !matches!(profile, "pr" | "release") {
         return if contracts.is_empty() {
             Ok(())
         } else {
@@ -191,7 +194,17 @@ pub(crate) fn validate_check_contracts(
         };
     }
 
-    let expected = PR_FAST_CHECK_IDS.into_iter().collect::<BTreeSet<_>>();
+    let check_for_profile = |check| {
+        if profile == "release" && check == "raft-lease-read" {
+            "raft-quorum-read"
+        } else {
+            check
+        }
+    };
+    let expected = PR_FAST_CHECK_IDS
+        .into_iter()
+        .map(check_for_profile)
+        .collect::<BTreeSet<_>>();
     let actual = contracts
         .keys()
         .map(String::as_str)
@@ -233,7 +246,13 @@ pub(crate) fn validate_check_contracts(
         }
     }
 
-    for (check_id, observation) in PR_SPECIALIZED_OBSERVATIONS {
+    for (legacy_check, legacy_observation) in PR_SPECIALIZED_OBSERVATIONS {
+        let check_id = check_for_profile(legacy_check);
+        let observation = if check_id == "raft-quorum-read" {
+            "requested_lease_fresh_quorum_observed"
+        } else {
+            legacy_observation
+        };
         if !contracts[check_id]
             .required_observations
             .iter()

@@ -40,6 +40,7 @@ use materialization::capture_materialization;
 pub(crate) use materialization::CapturedSourceFile;
 pub(crate) use materialization::MaterializationObservation;
 use package_metadata::{validate_manifest_path_overrides, validate_resolved_path_package_metadata};
+pub(crate) use projection::CONTRACT as PROJECTED_MATERIALIZATION_CONTRACT;
 use rust_inputs::validate_resolved_tracked_rust_inputs;
 
 #[derive(Clone, Debug, Eq, PartialEq)]

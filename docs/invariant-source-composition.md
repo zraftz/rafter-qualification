@@ -46,3 +46,18 @@ oracle evidence for individual Rust tests. The released kernel suspends
 lease reads, and the split Maelstrom proxy lacks lease-isolation support.
 The preserved profile's lease-isolation command therefore stops with an
 explicit error on this split stack.
+
+## Exact-pin release gate
+
+The reusable `verify-release-pins.yml` workflow in this repository uses the
+reviewed `release` profile. The release repository supplies the exact
+qualification commit and its own workflow commit, tag, tracked manifest
+digest, and tracked composed lockfile digest. The manifest lives at
+`releases/<tag>.json`, and its reviewed workspace lockfile lives at
+`release-locks/<tag>/Cargo.lock` in the same release-repository commit.
+
+The workflow runs typed Rust evidence first. Once those tests pass, separate
+jobs recompose the same tree and run the simulator and TLA+ evidence. A
+fresh verifier job checks and reads back all 44 green results. The uploaded
+report, source receipt, and gate receipt bind the report SHA-256 to the
+release inputs, qualification commit, composed tree, and run attempt.

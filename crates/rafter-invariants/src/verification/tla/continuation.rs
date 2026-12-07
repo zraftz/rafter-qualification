@@ -26,7 +26,7 @@ pub(super) fn pinned_policy(
         .map(String::as_str)
         .and_then(PrimaryCompletionPolicy::parse)
         .ok_or("TLA profile pins no reviewed primary_completion policy")?;
-    if bundle.profile == "pr" && !policy.gates() {
+    if matches!(bundle.profile.as_str(), "pr" | "release") && !policy.gates() {
         return Err("the PR TLA profile may not demote its primary configuration to reporting");
     }
     let declared = bundle.execution.checks[0]

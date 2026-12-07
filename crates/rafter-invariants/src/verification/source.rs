@@ -62,6 +62,26 @@ impl SourceVerifier {
         self.snapshot.root()
     }
 
+    pub(in crate::verification) fn require_release_projection(&self) -> Result<(), Box<dyn Error>> {
+        if self.checkout.materialization.contract
+            != crate::provenance::source::PROJECTED_MATERIALIZATION_CONTRACT
+        {
+            return Err("release replay requires an authenticated projected source tree".into());
+        }
+        self.snapshot.revalidate()?;
+        Ok(())
+    }
+
+    pub(in crate::verification) fn authenticated_registry_packages(
+        &self,
+    ) -> Result<usize, Box<dyn Error>> {
+        self.snapshot.revalidate()?;
+        registry_snapshot::locked_package_count(
+            self.snapshot.root(),
+            &self.checkout.cargo_lock_sha256,
+        )
+    }
+
     pub(crate) fn prepare_compilation_source(
         &mut self,
         policy: RegistryMaterializationPolicy,

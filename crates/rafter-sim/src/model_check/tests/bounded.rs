@@ -159,14 +159,17 @@ fn bounded_raft_read_index_safety_passes_for_three_node_cluster() {
 
 #[test]
 fn bounded_raft_quorum_read_safety_passes_for_production_cluster() {
-    let summary = check_raft_read_index_safety(
+    let summary = super::super::check_raft_quorum_read_safety(
         three_node_lease_configs(),
-        Bounds::new(5)
+        Bounds::new(6)
             .with_max_proposals(1)
             .with_max_read_indexes(2),
     )
     .expect("bounded production quorum-read exploration finds no violation");
-    assert!(summary.explored_states() > 100);
-    assert!(summary.unique_states() > 100);
+    assert!(summary
+        .observation_labels()
+        .any(|label| label == "requested_lease_fresh_quorum_observed"));
+    assert!(summary.unique_protocol_states() >= 2_000, "{summary:?}");
+    assert!(summary.unique_verifier_states() >= 3_000, "{summary:?}");
     assert!(summary.unique_states() <= summary.explored_states());
 }

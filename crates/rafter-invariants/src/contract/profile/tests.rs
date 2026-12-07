@@ -5,6 +5,37 @@ use std::path::PathBuf;
 use super::ProfileManifest;
 
 #[test]
+fn release_profile_requires_the_disabled_lease_catalog_and_quorum_witness() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../verification");
+    let release_registry = root.join("raft-release-invariants.yaml");
+    let release_manifest = root.join("raft-release-invariant-profiles.json");
+    let catalog =
+        crate::contract::catalog::Catalog::load(&release_registry).expect("load release catalog");
+    let mut manifest = ProfileManifest::load(&release_manifest).expect("load release policy");
+    manifest
+        .validate(&catalog)
+        .expect("validate release policy");
+    let (legacy_catalog, legacy_manifest) = crate::tests::loaded();
+    assert!(manifest.validate(&legacy_catalog).is_err());
+    assert!(legacy_manifest.validate(&catalog).is_err());
+
+    let simulator = manifest
+        .profiles
+        .get_mut("release")
+        .expect("release profile")
+        .runners
+        .get_mut("simulator")
+        .expect("simulator runner");
+    simulator
+        .simulator_checks
+        .get_mut("raft-quorum-read")
+        .expect("quorum-read lane")
+        .required_observations
+        .retain(|label| label != "requested_lease_fresh_quorum_observed");
+    assert!(manifest.validate(&catalog).is_err());
+}
+
+#[test]
 fn profile_v10_wire_round_trip_is_stable() {
     let manifest = load_manifest();
     let encoded = serde_json::to_value(&manifest).expect("encode profile manifest");

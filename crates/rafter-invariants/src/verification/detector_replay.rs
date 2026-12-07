@@ -11,6 +11,7 @@ mod metadata;
 mod model;
 mod plan;
 mod process;
+mod release;
 mod result;
 mod toolchain;
 mod workspace;
@@ -19,6 +20,10 @@ pub(crate) use model::{DetectorReplayPlan, ReplayEvidence, ReplayFixture, Replay
 #[cfg(test)]
 pub(crate) use plan::prepare;
 pub(crate) use plan::{prepare_bounded, required_evidence};
+pub(in crate::verification) use release::{
+    bind_projected_plan_inputs, matches_projected_evidence, prepare_projected_release,
+    reviewed_projected_manifest,
+};
 
 use std::error::Error;
 

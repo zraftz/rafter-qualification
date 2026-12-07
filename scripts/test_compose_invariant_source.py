@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 SCRIPT = Path(__file__).with_name("compose-invariant-source.py")
 SPEC = importlib.util.spec_from_file_location("invariant_source", SCRIPT)
@@ -64,6 +65,51 @@ class InvariantSourceTest(unittest.TestCase):
             path.write_text(line.replace("/rafter.git", "/rafter-app.git") + '" }\n')
             with self.assertRaisesRegex(ValueError, "unexpected Git dependency"):
                 COMPOSER.localize_dependencies(path, "../")
+
+
+    def test_qualification_test_dependency_requires_identical_pinned_sources(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "Cargo.toml"
+            name = "rafter-invariant-test"
+            pinned = "a" * 40
+            selected = "b" * 40
+            line = (
+                f'{name} = {{ git = "https://github.com/zraftz/rafter-qualification.git", '
+                f'rev = "{pinned}" }}\n'
+            )
+            path.write_text(line)
+            with patch.object(COMPOSER, "tree_at", side_effect=["old", "changed"]):
+                with self.assertRaisesRegex(ValueError, "differs from the selected"):
+                    COMPOSER.localize_dependencies(path, "../", selected)
+            self.assertEqual(path.read_text(), line)
+            with patch.object(COMPOSER, "tree_at", return_value="same") as tree:
+                COMPOSER.localize_dependencies(path, "../", selected)
+            self.assertEqual(path.read_text(), f'{name} = {{ path = "../{name}" }}\n')
+            self.assertEqual(
+                [call.args[1] for call in tree.call_args_list],
+                [f"{pinned}:crates/{name}", f"{selected}:crates/{name}"],
+            )
+
+
+    def test_upstream_workspace_helper_alias_needs_the_exact_git_definition(self):
+        name = "rafter-invariant-test"
+        package = {"dev-dependencies": {name: {"workspace": True}}}
+        pinned = "a" * 40
+        selected = "b" * 40
+        dependencies = {
+            name: {"git": "https://github.com/zraftz/rafter-qualification.git", "rev": pinned}
+        }
+        with self.assertRaisesRegex(ValueError, "unsupported upstream workspace definition"):
+            COMPOSER.inherited_qualification_aliases(package, {}, selected)
+        with patch.object(COMPOSER, "tree_at", return_value="same") as tree:
+            aliases = COMPOSER.inherited_qualification_aliases(
+                package, {"workspace": {"dependencies": dependencies}}, selected,
+            )
+        self.assertEqual(aliases, {name})
+        self.assertEqual(
+            [call.args[1] for call in tree.call_args_list],
+            [f"{pinned}:crates/{name}", f"{selected}:crates/{name}"],
+        )
 
 
 if __name__ == "__main__":
