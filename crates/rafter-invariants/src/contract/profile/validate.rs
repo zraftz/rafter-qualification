@@ -3,8 +3,8 @@
 use std::collections::BTreeSet;
 
 use super::{
-    model::PROFILE_SCHEMA_VERSION, ClausePolicy, EvidenceLayer, EvidencePolicy, EvidenceStrength,
-    ProfileManifest, RequiredClauseStrength, RunnerContract,
+    model::PROFILE_SCHEMA_VERSION, ClausePolicy, DetectorReplayPolicy, EvidenceLayer,
+    EvidencePolicy, EvidenceStrength, ProfileManifest, RequiredClauseStrength, RunnerContract,
 };
 use crate::contract::{catalog::Catalog, error::CatalogError};
 
@@ -125,7 +125,6 @@ fn validate_verifier(
     verifier: &super::VerifierContract,
 ) -> Result<(), CatalogError> {
     let replay = &verifier.detector_replay;
-    use super::replay::DetectorReplayPolicy;
 
     let valid_binding = if profile == "release" {
         replay.policy == DetectorReplayPolicy::AuthenticatedProjectedReleaseFreshExecutionV1
