@@ -1,6 +1,6 @@
 //! Adversarial semantic readback scenarios for the published report set.
 
-use std::fs;
+use std::{fs, path::Path};
 
 use super::verify_report_set;
 
@@ -9,6 +9,37 @@ fn exact_canonical_report_set_passes_semantic_readback() {
     let fixture = fixture();
     verify_report_set(&fixture.output, "pr", &fixture.catalog, &fixture.manifest)
         .expect("canonical report set verifies");
+}
+
+#[test]
+fn release_evidence_and_report_set_conform_to_schemas() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../verification");
+    let catalog = crate::Catalog::load(&root.join("raft-release-invariants.yaml"))
+        .expect("load release catalog");
+    let manifest = crate::ProfileManifest::load(&root.join("raft-release-invariant-profiles.json"))
+        .expect("load release policy");
+    let bundles = crate::tests::passing_bundles_for_profile(&catalog, &manifest, "release");
+    assert!(bundles.iter().any(|bundle| {
+        bundle
+            .execution
+            .checks
+            .iter()
+            .filter_map(|check| check.simulator_liveness.as_ref())
+            .flat_map(|binding| &binding.reports)
+            .any(|report| report.execution_contract.check_kind == "quorum_read")
+    }));
+    for bundle in &bundles {
+        crate::evidence::validate_result_bundle(bundle).expect("release result conforms");
+    }
+
+    let report =
+        crate::tests::aggregate_unverified(&catalog, &manifest, "release", "abc", &bundles)
+            .expect("aggregate release evidence");
+    let temp = tempfile::tempdir().expect("release report directory");
+    super::super::report::write(&report, &catalog, &manifest, temp.path())
+        .expect("write the release report set");
+    verify_report_set(temp.path(), "release", &catalog, &manifest)
+        .expect("verify the release report set");
 }
 
 #[test]
