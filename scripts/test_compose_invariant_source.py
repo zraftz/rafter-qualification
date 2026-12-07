@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Test source projection without network access or synthesizing a commit."""
 
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
 import subprocess
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -13,6 +15,11 @@ SCRIPT = Path(__file__).with_name("compose-invariant-source.py")
 SPEC = importlib.util.spec_from_file_location("invariant_source", SCRIPT)
 COMPOSER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(COMPOSER)
+
+RECEIPT_SCRIPT = Path(__file__).with_name("write-release-invariant-receipt.py")
+RECEIPT_SPEC = importlib.util.spec_from_file_location("invariant_receipt", RECEIPT_SCRIPT)
+RECEIPT_WRITER = importlib.util.module_from_spec(RECEIPT_SPEC)
+RECEIPT_SPEC.loader.exec_module(RECEIPT_WRITER)
 
 
 class InvariantSourceTest(unittest.TestCase):
@@ -33,6 +40,83 @@ class InvariantSourceTest(unittest.TestCase):
         manifest["wire_format"] = True
         with self.assertRaisesRegex(ValueError, "format v1"):
             validate()
+
+    def test_composed_marker_is_tracked_and_accepted_by_the_release_receipt_writer(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            projected = root / "projected"
+            lock = root / "Cargo.lock"
+            lock.write_text("version = 4\npackage = []\n")
+            qualification = COMPOSER.git(COMPOSER.ROOT, "rev-parse", "HEAD").decode().strip()
+            qualification_tree = COMPOSER.tree_at(COMPOSER.ROOT, qualification)
+            manifest = root / "manifest.json"
+            manifest.write_text(json.dumps({
+                "schema": 1,
+                "wire_format": 1,
+                "storage_format": 1,
+                "revisions": {name: qualification for name in COMPOSER.RELEASE_REPOS},
+            }))
+
+            def materialize_fixture(_repo, _tree, destination):
+                destination.mkdir(parents=True, exist_ok=True)
+                if destination == projected:
+                    (destination / "Cargo.toml").write_text(
+                        "[workspace]\nmembers = []\n\n[workspace.dependencies]\n"
+                    )
+                    (destination / "Cargo.lock").write_bytes(lock.read_bytes())
+                    (destination / "components.json").write_text(json.dumps({
+                        "rafter-multiraft": {"rev": qualification},
+                    }))
+                else:
+                    (destination / "Cargo.toml").write_text(
+                        f'[package]\nname = "{destination.name}"\nversion = "0.1.0"\n'
+                    )
+
+            args = SimpleNamespace(
+                release_manifest=manifest,
+                cargo_lock=lock,
+                output=projected,
+                source_root=None,
+                check_cargo=False,
+            )
+            with (patch.object(COMPOSER, "source_location", return_value=COMPOSER.ROOT),
+                  patch.object(COMPOSER, "tree_at", return_value=qualification_tree),
+                  patch.object(COMPOSER, "copy_tree", side_effect=materialize_fixture)):
+                tree = COMPOSER.compose(args, root)
+
+            marker = COMPOSER.git(projected, "show", f"{tree}:invariant-source.json")
+            self.assertEqual(marker, (projected / "invariant-source.json").read_bytes())
+            self.assertEqual(json.loads(marker)["schema"], 1)
+
+            artifact = root / "verified-release-invariants"
+            (artifact / "report").mkdir(parents=True)
+            (artifact / "report" / "release.json").write_text(json.dumps({
+                "profile": "release",
+                "source_ref": qualification,
+                "summary": {"green": 44, "total": 44},
+                "invariants": [{}] * 44,
+            }))
+            RECEIPT_WRITER.write_receipt({
+                "QUALIFICATION_SHA": qualification,
+                "RAFTER_INVARIANT_SOURCE_TREE": tree,
+                "MANIFEST_SHA": hashlib.sha256(manifest.read_bytes()).hexdigest(),
+                "LOCK_SHA": hashlib.sha256(lock.read_bytes()).hexdigest(),
+                "STARTER_GRAPH_SHA256": "c" * 64,
+                "INVARIANT_PROFILE": "release",
+                "EXACT_INVARIANT_SOURCE": str(projected),
+                "RUNNER_TEMP": str(root),
+                "RELEASE_REPO": "zraftz/releases",
+                "RELEASE_SHA": qualification,
+                "RELEASE_TAG": "v0.0.1",
+                "GITHUB_RUN_ID": "1",
+                "GITHUB_RUN_ATTEMPT": "1",
+                "GITHUB_OUTPUT": str(root / "outputs"),
+            })
+            self.assertEqual((artifact / "invariant-source.json").read_bytes(), marker)
+            self.assertEqual(
+                json.loads((artifact / "invariant-gate-receipt.json").read_bytes())["source_tree"],
+                tree,
+            )
 
     def test_tree_preserves_exact_raw_blobs_and_exec_mode(self):
         with tempfile.TemporaryDirectory() as temp:

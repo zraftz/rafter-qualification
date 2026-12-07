@@ -41,6 +41,7 @@ class ReleaseInvariantReceiptTest(unittest.TestCase):
             "RAFTER_INVARIANT_SOURCE_TREE": self.git("write-tree").strip(),
             "MANIFEST_SHA": self.manifest_sha,
             "LOCK_SHA": lock_sha,
+            "STARTER_GRAPH_SHA256": "e" * 64,
             "INVARIANT_PROFILE": "release",
             "EXACT_INVARIANT_SOURCE": str(self.source),
             "RUNNER_TEMP": str(self.root),
@@ -70,6 +71,16 @@ class ReleaseInvariantReceiptTest(unittest.TestCase):
         self.assertEqual(result["source_tree"], self.env["RAFTER_INVARIANT_SOURCE_TREE"])
         self.assertEqual(result["report_sha256"], RECEIPT.digest(self.report))
         self.assertEqual(result["composed_lock_sha256"], self.env["LOCK_SHA"])
+        graph_sha = self.env["STARTER_GRAPH_SHA256"]
+        self.assertEqual(result["starter_graph_sha256"], graph_sha)
+        outputs = Path(self.env["GITHUB_OUTPUT"]).read_text().splitlines()
+        self.assertIn(f"starter_graph_sha256={graph_sha}", outputs)
+
+    def test_rejects_a_malformed_graph_digest(self):
+        self.report_with_green_count(44)
+        with self.assertRaisesRegex(ValueError, "starter dependency graph"):
+            RECEIPT.write_receipt({**self.env, "STARTER_GRAPH_SHA256": "g" * 64})
+        self.assertFalse((self.artifact / "invariant-gate-receipt.json").exists())
 
     def test_rejects_a_report_without_all_invariants_green(self):
         self.report_with_green_count(43)

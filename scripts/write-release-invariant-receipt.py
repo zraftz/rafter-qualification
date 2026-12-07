@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 
 
@@ -23,6 +24,9 @@ def write_receipt(env):
     manifest_sha = env["MANIFEST_SHA"]
     lock_sha = env["LOCK_SHA"]
     profile = env["INVARIANT_PROFILE"]
+    starter_graph_sha = env["STARTER_GRAPH_SHA256"]
+    if not re.fullmatch(r"[0-9a-f]{64}", starter_graph_sha):
+        raise ValueError("expected a SHA-256 digest for the starter dependency graph")
     workspace = Path(env["EXACT_INVARIANT_SOURCE"])
     artifact = Path(env["RUNNER_TEMP"]) / "verified-release-invariants"
 
@@ -61,6 +65,7 @@ def write_receipt(env):
         "source_tree": tree,
         "profile": profile,
         "report_sha256": report_sha,
+        "starter_graph_sha256": starter_graph_sha,
         "run_id": env["GITHUB_RUN_ID"],
         "run_attempt": env["GITHUB_RUN_ATTEMPT"],
     }
@@ -70,7 +75,7 @@ def write_receipt(env):
     )
     outputs = (
         "qualification_sha", "release_sha", "release_manifest_sha256",
-        "composed_lock_sha256", "source_tree", "report_sha256",
+        "composed_lock_sha256", "source_tree", "report_sha256", "starter_graph_sha256",
     )
     with Path(env["GITHUB_OUTPUT"]).open("a") as output:
         for name in outputs:

@@ -36,6 +36,8 @@ on:
         value: ${{ jobs.verify.outputs.invariant_artifact_id }}
       report_sha256:
         value: ${{ jobs.verify.outputs.report_sha256 }}
+      starter_graph_sha256:
+        value: ${{ jobs.verify.outputs.starter_graph_sha256 }}
 
 permissions:
   contents: read
@@ -157,6 +159,7 @@ jobs:
       composed_lock_sha256: ${{ steps.receipt.outputs.composed_lock_sha256 }}
       source_tree: ${{ steps.receipt.outputs.source_tree }}
       report_sha256: ${{ steps.receipt.outputs.report_sha256 }}
+      starter_graph_sha256: ${{ steps.receipt.outputs.starter_graph_sha256 }}
       invariant_artifact_id: ${{ steps.retain.outputs.artifact-id }}
     steps:
       - name: Check out qualification at its exact reviewed commit
@@ -200,7 +203,7 @@ jobs:
           "$verifier" verify-report-set --profile "$INVARIANT_PROFILE" --registry "$INVARIANT_REGISTRY" \
             --manifest "$INVARIANT_POLICY" --report-dir "$artifact/report"
           cat "$artifact/report/$INVARIANT_PROFILE.md" >> "$GITHUB_STEP_SUMMARY"
-      - name: Bind the verified report to the reviewed manifest, lockfile and qualification commit
+      - name: Bind the verified report to the reviewed release inputs and starter graph
         id: receipt
         shell: bash
         env:
@@ -210,7 +213,14 @@ jobs:
           RELEASE_TAG: ${{ inputs.release_tag }}
           MANIFEST_SHA: ${{ inputs.release_manifest_sha256 }}
           LOCK_SHA: ${{ inputs.composed_lock_sha256 }}
-        run: python3 qualification/scripts/write-release-invariant-receipt.py
+        run: |
+          starter_graph_sha256=$(
+            cd "$EXACT_INVARIANT_SOURCE" &&
+              cargo tree --locked --offline --target x86_64-unknown-linux-gnu -p rafter-starter \
+                --edges normal,build --prefix depth --format '{p} [{f}]' --color never \
+                | sed -E 's@ \(/[^)]*\) \[@ [@' | sha256sum | cut -d ' ' -f 1
+          )
+          STARTER_GRAPH_SHA256="$starter_graph_sha256" python3 qualification/scripts/write-release-invariant-receipt.py
       - name: Retain the verified invariant receipt and report
         id: retain
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
