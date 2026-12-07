@@ -2,30 +2,29 @@
 schema = 3
 semantics = 6
 producer = "0.0.3-rc.8"
-contract_sha256 = "82787aa2916c94fa7d9649f8ded169ed586ea55b959394ccbd93e802fe3a96aa"
-ratchet = []
+contract_sha256 = "883d04a8b7fc0a8173de134d765483931c71f5164c2b0f4abf1d5349ace3bed3"
 
 [analysis]
-inventory_sha256 = "19be25d1d14328810c4960b1b174a45c9ef8e1784ec010230e2db68322de5bbd"
-exclusions_sha256 = "a2f64c2ac3ef09823afebef6737d814dad3503dbe409d4bf9c015c5eb88050d3"
-cargo_lock_sha256 = "b032c6c887dde33e80e472075bacea5fa1fc33cffecde08f2cabedf01c28f7d9"
-cargo_features_sha256 = "58a9ba1c6b2090ac245b54c688684166e4a43437f3bfb0467cb88b3dda5059e4"
+inventory_sha256 = "a42dbdb8d47630fb1ff44e342e5b3be360b2802f26b1b48f3a3c23653d20d618"
+exclusions_sha256 = "c8f357a401dfab61a459168fdafaee9de721f9317c00b1dce1bf9d3533fdb91f"
+cargo_lock_sha256 = "bfbdda255b12c58db15e203db11cbb790f5983c83f6281969007c41e7687e8b2"
+cargo_features_sha256 = "5fd46c224616479f5cdbf523e904547636692498de54173630ad4f2cd8422f4b"
 feature_worlds_sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 feature_worlds = 0
-packages = 5
-targets = 12
-physical_rust_files = 343
-base_source_contexts = 562
+packages = 6
+targets = 17
+physical_rust_files = 1096
+base_source_contexts = 1815
 derived_source_contexts = 0
-source_facts = 128155
-projection_queries = 400554
-projected_facts = 35
+source_facts = 363194
+projection_queries = 1114530
+projected_facts = 1866
 unresolved_bindings = 0
 analyzer_semantics = 6
 
 [[analysis.contract_source]]
 path = "zrail.toml"
-sha256 = "cc70e7c7b09b82d0852b3f741b96cb8f40698688fe545cebe6f5a08eb3e81301"
+sha256 = "a0b08838332aaf998996ebdc1650e9d873302bb29a2bef7f6223236c095d52a9"
 
 [[package]]
 name = "rafter-invariant-test"
@@ -108,6 +107,277 @@ features = ["full"]
 [package.dependency.source]
 kind = "registry"
 requirement = "2"
+
+[[package]]
+name = "rafter-invariants"
+
+[[package.dependency]]
+alias = "cap-fs-ext"
+name = "cap-fs-ext"
+kind = "normal"
+scope = "external"
+optional = false
+default_features = true
+
+[package.dependency.source]
+kind = "registry"
+requirement = "4.0.2"
+
+[[package.dependency]]
+alias = "cap-std"
+name = "cap-std"
+kind = "normal"
+scope = "external"
+optional = false
+default_features = true
+
+[package.dependency.source]
+kind = "registry"
+requirement = "4.0.2"
+
+[[package.dependency]]
+alias = "clap"
+name = "clap"
+kind = "normal"
+scope = "external"
+optional = false
+default_features = true
+features = ["derive"]
+
+[package.dependency.source]
+kind = "registry"
+requirement = "4"
+
+[[package.dependency]]
+alias = "command-fds"
+name = "command-fds"
+kind = "normal"
+scope = "external"
+target = "cfg(unix)"
+optional = false
+default_features = true
+
+[package.dependency.source]
+kind = "registry"
+requirement = "0.3.3"
+
+[[package.dependency]]
+alias = "edn-format"
+name = "edn-format"
+kind = "normal"
+scope = "external"
+optional = false
+default_features = true
+
+[package.dependency.source]
+kind = "registry"
+requirement = "3.3.0"
+
+[[package.dependency]]
+alias = "flate2"
+name = "flate2"
+kind = "normal"
+scope = "external"
+optional = false
+default_features = true
+
+[package.dependency.source]
+kind = "registry"
+requirement = "1.1.9"
+
+[[package.dependency]]
+alias = "jsonschema"
+name = "jsonschema"
+kind = "normal"
+scope = "external"
+optional = false
+default_features = false
+
+[package.dependency.source]
+kind = "registry"
+requirement = "0.33.0"
+
+[[package.dependency]]
+alias = "nix"
+name = "nix"
+kind = "normal"
+scope = "external"
+target = "cfg(unix)"
+optional = false
+default_features = false
+features = ["socket"]
+
+[package.dependency.source]
+kind = "registry"
+requirement = "0.31.3"
+
+[[package.dependency]]
+alias = "proc-macro2"
+name = "proc-macro2"
+kind = "normal"
+scope = "external"
+optional = false
+default_features = true
+
+[package.dependency.source]
+kind = "registry"
+requirement = "1"
+
+[[package.dependency]]
+alias = "quick-xml"
+name = "quick-xml"
+kind = "development"
+scope = "external"
+optional = false
+default_features = true
+
+[package.dependency.source]
+kind = "registry"
+requirement = "0.39.4"
+
+[[package.dependency]]
+alias = "rafter"
+name = "rafter"
+kind = "development"
+scope = "external"
+optional = false
+default_features = true
+
+[package.dependency.source]
+kind = "git"
+repository = "https://github.com/zraftz/rafter.git"
+rev = "e6aa7588d1c2570b13a7a555ca9e86292d2909d0"
+
+[[package.dependency]]
+alias = "rafter-sim"
+name = "rafter-sim"
+crate_root = "rafter_sim"
+kind = "development"
+scope = "internal"
+optional = false
+default_features = true
+
+[package.dependency.source]
+kind = "workspace-member"
+directory = "crates/rafter-sim"
+
+[[package.dependency]]
+alias = "rustix"
+name = "rustix"
+kind = "normal"
+scope = "external"
+target = "cfg(unix)"
+optional = false
+default_features = true
+features = [
+    "fs",
+    "process",
+]
+
+[package.dependency.source]
+kind = "registry"
+requirement = "1.1.4"
+
+[[package.dependency]]
+alias = "serde"
+name = "serde"
+kind = "normal"
+scope = "external"
+optional = false
+default_features = true
+features = ["derive"]
+
+[package.dependency.source]
+kind = "registry"
+requirement = "1"
+
+[[package.dependency]]
+alias = "serde_json"
+name = "serde_json"
+kind = "normal"
+scope = "external"
+optional = false
+default_features = true
+
+[package.dependency.source]
+kind = "registry"
+requirement = "1"
+
+[[package.dependency]]
+alias = "sha1"
+name = "sha1"
+kind = "normal"
+scope = "external"
+optional = false
+default_features = true
+
+[package.dependency.source]
+kind = "registry"
+requirement = "0.10"
+
+[[package.dependency]]
+alias = "sha2"
+name = "sha2"
+kind = "normal"
+scope = "external"
+optional = false
+default_features = true
+
+[package.dependency.source]
+kind = "registry"
+requirement = "0.10"
+
+[[package.dependency]]
+alias = "syn"
+name = "syn"
+kind = "normal"
+scope = "external"
+optional = false
+default_features = true
+features = [
+    "full",
+    "visit",
+]
+
+[package.dependency.source]
+kind = "registry"
+requirement = "2"
+
+[[package.dependency]]
+alias = "tar"
+name = "tar"
+kind = "normal"
+scope = "external"
+optional = false
+default_features = true
+
+[package.dependency.source]
+kind = "registry"
+requirement = "0.4.45"
+
+[[package.dependency]]
+alias = "tempfile"
+name = "tempfile"
+kind = "normal"
+scope = "external"
+optional = false
+default_features = true
+
+[package.dependency.source]
+kind = "registry"
+requirement = "3"
+
+[[package.dependency]]
+alias = "toml"
+name = "toml"
+kind = "normal"
+scope = "external"
+optional = false
+default_features = true
+
+[package.dependency.source]
+kind = "registry"
+requirement = "0.8"
 
 [[package]]
 name = "rafter-maelstrom"
@@ -323,3 +593,33 @@ default_features = true
 kind = "git"
 repository = "https://github.com/zraftz/rafter-runtime.git"
 rev = "21c1e85e47a8fc288365c5e0c475ee16daa73d17"
+
+[[ratchet]]
+rule = "rust.module-docs"
+target = "crates/rafter-invariants/src/artifact_verify/tests/reports.rs"
+value = 1
+
+[[ratchet]]
+rule = "rust.module-docs"
+target = "crates/rafter-invariants/src/artifact_verify/tests/resources.rs"
+value = 1
+
+[[ratchet]]
+rule = "rust.module-docs"
+target = "crates/rafter-invariants/src/artifact_verify/tests/schedule.rs"
+value = 1
+
+[[ratchet]]
+rule = "rust.module-docs"
+target = "crates/rafter-invariants/src/verification/maelstrom/tests/full_bundle/bundle_fixture.rs"
+value = 1
+
+[[ratchet]]
+rule = "rust.module-docs"
+target = "crates/rafter-invariants/src/verification/maelstrom/tests/full_bundle/scenarios.rs"
+value = 1
+
+[[ratchet]]
+rule = "rust.module-docs"
+target = "crates/rafter-invariants/src/verification/maelstrom/tests/full_bundle/serialized_fixture.rs"
+value = 1

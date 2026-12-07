@@ -8,7 +8,7 @@ models cover replication, quorum reads, snapshots, membership, and trace replay.
 
 ## Check the pinned stack
 
-Use Rust 1.88 and Python 3.9 or newer. Resolve and inspect the pinned Git
+Use Rust 1.88 and Python 3.11 or newer. Resolve and inspect the pinned Git
 sources without compiling with `./scripts/qualify.py describe`. When ready
 to compile, run `zcheck` for formatting, architecture, pins, lints, and tests.
 GitHub Actions also builds the locked workspace.
@@ -42,5 +42,27 @@ in the receipt.
 
 The starter profile uses the exact starter commit listed in `components.json`
 and records its three-process crash and snapshot catch-up walkthrough.
+
+## Verify the invariant catalog
+
+The [44-invariant catalog](docs/raft-invariants.md) and its evidence policy
+live under [verification](verification/). The
+[`rafter-invariants` verifier](crates/rafter-invariants/) checks evidence
+independently and produces one verdict per invariant. Check that the rendered
+catalog matches the registry with:
+
+```sh
+cargo run --locked -p rafter-invariants -- render-doc --check
+```
+
+The [original-profile replay](.github/workflows/invariant-replay.yml) runs the
+`pr`, `nightly`, or `weekly` profile against a pinned original
+`zsumz/rafter` checkout and retains the reports. Its verdicts apply to that
+checkout. The split release stack requires its own source-bound verdicts.
+
+The split kernel disables lease reads. The legacy catalog retains its positive
+lease-read obligations, including the membership and read tests that exercise
+them. Complete verdicts on release pins require a reviewed evidence mapping
+and restored detector markers in the component test suites.
 
 [Apache-2.0 license](LICENSE)

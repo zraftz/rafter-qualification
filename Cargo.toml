@@ -2,6 +2,7 @@
 members = [
     "crates/rafter-invariant-test",
     "crates/rafter-invariant-test-macros",
+    "crates/rafter-invariants",
     "crates/rafter-maelstrom",
     "crates/rafter-sim",
     "crates/rafter-stack-test",

@@ -1,0 +1,135 @@
+name: Replay the original Rafter invariant profiles
+
+on:
+  pull_request:
+    paths:
+      - .github/actions/invariant-replay/**
+      - .github/workflows/invariant-replay.yml
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Original invariant evidence profile
+        type: choice
+        options: [pr, nightly, weekly]
+        default: pr
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Select the original evidence profile
+    runs-on: ubuntu-24.04
+    outputs:
+      profile: ${{ steps.profile.outputs.profile }}
+      layers: ${{ steps.profile.outputs.layers }}
+    steps:
+      - id: profile
+        env:
+          PROFILE: ${{ inputs.profile || 'pr' }}
+        run: |
+          case "$PROFILE" in
+            pr) layers='["tests","simulator","tla"]' ;;
+            nightly|weekly) layers='["tests","simulator","tla","maelstrom"]' ;;
+            *) exit 1 ;;
+          esac
+          printf 'profile=%s\nlayers=%s\n' "$PROFILE" "$layers" >> "$GITHUB_OUTPUT"
+
+  produce:
+    name: Produce original ${{ matrix.layer }} evidence
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        layer: ${{ fromJSON(needs.plan.outputs.layers) }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: legacy-source
+    env:
+      PROFILE: ${{ needs.plan.outputs.profile }}
+      LAYER: ${{ matrix.layer }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/invariant-replay
+        with:
+          tla: ${{ matrix.layer == 'tla' }}
+          maelstrom: ${{ matrix.layer == 'maelstrom' }}
+      - name: Check verifier fixtures in their original workspace
+        if: ${{ matrix.layer == 'tests' }}
+        run: cargo test --locked -p rafter-invariants --lib
+      - name: Run the original evidence producer
+        run: cargo run --locked -p rafter-invariants -- run --profile "$PROFILE" --layer "$LAYER"
+      - name: Upload the evidence and replay inputs for this layer
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: original-invariant-layer-${{ env.PROFILE }}-${{ github.run_attempt }}-${{ env.LAYER }}
+          path: legacy-source/artifacts/invariants/
+          include-hidden-files: true
+          if-no-files-found: warn
+
+  verify:
+    name: Verify the 44 original invariant verdicts
+    needs: [plan, produce]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    defaults:
+      run:
+        shell: bash
+        working-directory: legacy-source
+    env:
+      PROFILE: ${{ needs.plan.outputs.profile }}
+      LAYERS: ${{ needs.plan.outputs.layers }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/invariant-replay
+        with:
+          tla: 'true'
+          maelstrom: ${{ needs.plan.outputs.profile != 'pr' }}
+      - name: Download the evidence from this run and attempt
+        uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
+        with:
+          pattern: original-invariant-layer-${{ env.PROFILE }}-${{ github.run_attempt }}-*
+          path: legacy-source/artifacts/invariants
+          merge-multiple: true
+      - name: Build the original verifier and its Maelstrom replay binary
+        run: |
+          cargo build --locked -p rafter-invariants
+          if [[ "$PROFILE" != pr ]]; then
+            cargo build --locked -p rafter-maelstrom --bins
+          fi
+      - name: Independently verify this attempt's complete report
+        run: |
+          mapfile -t layers < <(jq -er '.[]' <<< "$LAYERS")
+          results=()
+          for layer in "${layers[@]}"; do
+            results+=(--result "artifacts/invariants/$PROFILE-$layer.json")
+          done
+          "$CARGO_TARGET_DIR/debug/rafter-invariants" check --profile "$PROFILE" \
+            --source-ref "$LEGACY_REF" "${results[@]}" --output-dir "$RUNNER_TEMP/invariant-report"
+          "$CARGO_TARGET_DIR/debug/rafter-invariants" verify-report-set \
+            --profile "$PROFILE" --report-dir "$RUNNER_TEMP/invariant-report"
+          {
+            printf '### Original workspace invariant replay\n\n'
+            printf 'Source zsumz/rafter@%s\n\n' "$LEGACY_REF"
+            cat "$RUNNER_TEMP/invariant-report/$PROFILE.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain reports and independent verification diagnostics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: original-invariant-report-${{ env.PROFILE }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/invariant-report/
+            legacy-source/target/rafter-invariants/verifier-evidence/
+            legacy-source/target/rafter-invariants/telemetry/
+          include-hidden-files: true
+          if-no-files-found: warn

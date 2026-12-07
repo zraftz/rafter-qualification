@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+printf '%s\n' 'Lease-isolation evidence requires the lease-aware Maelstrom proxy and active Raft leases.' >&2
+printf '%s\n' 'The split proxy supports leader and scheduled restarts. The released kernel suspends lease reads.' >&2
+exit 78

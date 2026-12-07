@@ -4,7 +4,11 @@ adapters = ["rust"]
 
 [repository]
 roots = ["crates"]
-exclude = ["target/**", "crates/rafter-invariant-test/tests/ui/**"]
+exclude = [
+  "target/**",
+  "crates/rafter-invariant-test/tests/ui/**",
+  "crates/rafter-invariants/target/**",
+]
 workspace_members = "exact"
 nested_git = "deny"
 submodules = "deny"
@@ -42,6 +46,15 @@ reason = "Qualification workloads depend on exact published Git commits and shar
 [layer.dependencies]
 external = "locked"
 
+[[layer]]
+name = "evidence-verifier"
+packages = ["rafter-invariants"]
+may_depend_on = ["qualification"]
+reason = "The invariant gate builds bounded evidence producers and independently verifies the resulting artifacts."
+
+[layer.dependencies]
+external = "locked"
+
 [source.rust]
 module_docs = "required"
 facades = "allow"
@@ -57,3 +70,48 @@ deny_macros = ["todo", "unimplemented", "dbg"]
 path = "crates/rafter-invariant-test/src/oracle/call.rs"
 name = "impl_oracle_call"
 reason = "The macro declares typed oracle-call implementations for the supported arities."
+
+[[source.rust.item_macros]]
+path = "crates/rafter-invariants/src/producer/tla_mutation_tests.rs"
+name = "ignored_tlc_mutation_test"
+reason = "Registers named TLC mutation tests that call existing test functions."
+
+[[source.rust.item_macros]]
+path = "crates/rafter-invariants/src/verification/detector/source_tests.rs"
+name = "identity_and_resolution_tests"
+reason = "Registers the shared detector identity and source resolution tests."
+
+[[source.rust.item_macros]]
+path = "crates/rafter-invariants/src/verification/detector/source_tests/call_flow.rs"
+name = "delegated_test"
+reason = "Registers one detector call-flow test per invocation."
+
+[[ratchet]]
+rule = "rust.module-docs"
+target = "crates/rafter-invariants/src/artifact_verify/tests/reports.rs"
+reason = "This test fragment is included in a documented parent; Rust disallows inner module docs in the fragment."
+
+[[ratchet]]
+rule = "rust.module-docs"
+target = "crates/rafter-invariants/src/artifact_verify/tests/resources.rs"
+reason = "This test fragment is included in a documented parent; Rust disallows inner module docs in the fragment."
+
+[[ratchet]]
+rule = "rust.module-docs"
+target = "crates/rafter-invariants/src/artifact_verify/tests/schedule.rs"
+reason = "This test fragment is included in a documented parent; Rust disallows inner module docs in the fragment."
+
+[[ratchet]]
+rule = "rust.module-docs"
+target = "crates/rafter-invariants/src/verification/maelstrom/tests/full_bundle/bundle_fixture.rs"
+reason = "This test fragment is included in a documented parent; Rust disallows inner module docs in the fragment."
+
+[[ratchet]]
+rule = "rust.module-docs"
+target = "crates/rafter-invariants/src/verification/maelstrom/tests/full_bundle/scenarios.rs"
+reason = "This test fragment is included in a documented parent; Rust disallows inner module docs in the fragment."
+
+[[ratchet]]
+rule = "rust.module-docs"
+target = "crates/rafter-invariants/src/verification/maelstrom/tests/full_bundle/serialized_fixture.rs"
+reason = "This test fragment is included in a documented parent; Rust disallows inner module docs in the fragment."
