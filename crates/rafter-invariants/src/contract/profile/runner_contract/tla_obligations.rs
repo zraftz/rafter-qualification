@@ -170,7 +170,7 @@ fn validate_obligation_budget(
 }
 
 fn shared_phase_minutes(profile: &str) -> u64 {
-    if profile == "pr" {
+    if matches!(profile, "pr" | "release") {
         PR_QUALIFICATION_MINUTES + PR_SETUP_MINUTES
     } else {
         SCHEDULED_QUALIFICATION_MINUTES + SCHEDULED_SETUP_MINUTES

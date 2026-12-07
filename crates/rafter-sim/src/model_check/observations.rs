@@ -59,6 +59,7 @@ pub(super) enum Observation {
     CommittedConfigurationAdvances,
     SameIndexCommittedConfigurationIdentityChecks,
     RegisteredReadGrants,
+    RequestedLeaseFreshQuorumObserved,
     MatchedReadGrantRegistrations,
     ReadGrantCommittedFloorComparisons,
     CompletedReads,

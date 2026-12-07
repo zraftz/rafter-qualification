@@ -100,9 +100,10 @@ fn validate_quorum(
 ) -> Result<Vec<u64>, String> {
     let voter_ids = required_map_u64_array(preconditions, "voter_ids")?;
     let expected_voter_ids = match execution.node_config_id.as_str() {
-        "three-node-standard-v1" | "three-node-lease-v1" | "four-node-future-learner-v1" => {
-            [1, 2, 3].as_slice()
-        }
+        "three-node-standard-v1"
+        | "three-node-lease-v1"
+        | "three-node-quorum-read-v1"
+        | "four-node-future-learner-v1" => [1, 2, 3].as_slice(),
         value => return Err(format!("unknown node configuration `{value}`")),
     };
     let unique_voters = voter_ids.iter().copied().collect::<BTreeSet<_>>();

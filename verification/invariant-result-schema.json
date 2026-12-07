@@ -8,7 +8,7 @@
   "properties": {
     "schema_version": { "const": 14 },
     "runner": { "enum": ["tests", "simulator", "tla", "maelstrom"] },
-    "profile": { "enum": ["pr", "nightly", "weekly"] },
+    "profile": { "enum": ["pr", "nightly", "weekly", "release"] },
     "source_ref": { "type": "string", "minLength": 1 },
     "execution": { "$ref": "#/$defs/execution" },
     "results": {
@@ -49,7 +49,7 @@
       "required": ["schema_version", "profile", "registry", "manifest", "result_schema", "verdict_schema", "contract"],
       "properties": {
         "schema_version": { "const": 3 },
-        "profile": { "enum": ["pr", "nightly", "weekly"] },
+        "profile": { "enum": ["pr", "nightly", "weekly", "release"] },
         "registry": { "$ref": "#/$defs/plan_input" },
         "manifest": { "$ref": "#/$defs/plan_input" },
         "result_schema": { "$ref": "#/$defs/plan_input" },
@@ -298,8 +298,8 @@
         "contract_id": { "const": "rafter-soak-execution-v1" },
         "profile_id": { "enum": ["raft-soak", "raft-nightly-soak", "raft-weekly-soak"] },
         "check_id": { "type": "string", "minLength": 1 },
-        "check_kind": { "enum": ["standard", "lease", "membership"] },
-        "node_config_id": { "enum": ["three-node-standard-v1", "three-node-lease-v1", "four-node-future-learner-v1"] },
+        "check_kind": { "enum": ["standard", "lease", "quorum_read", "membership"] },
+        "node_config_id": { "enum": ["three-node-standard-v1", "three-node-lease-v1", "three-node-quorum-read-v1", "four-node-future-learner-v1"] },
         "node_count": { "type": "integer", "minimum": 1 },
         "steps": { "type": "integer", "minimum": 1 },
         "max_proposals": { "type": "integer", "minimum": 0 },

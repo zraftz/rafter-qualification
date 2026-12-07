@@ -37,9 +37,10 @@ OWNERS = {
     for repo, packages in PACKAGE_SOURCES.items()
     for package in packages
 }
+QUALIFICATION_TEST_PACKAGES = {"rafter-invariant-test", "rafter-invariant-test-macros"}
 GIT_DEPENDENCY = re.compile(
     r'^([\w-]+)(\s*=\s*\{\s*)git\s*=\s*"https://github\.com/zraftz/([\w-]+)\.git"'
-    r'\s*,\s*rev\s*=\s*"[0-9a-f]{40}"(.*\}\s*)$',
+    r'\s*,\s*rev\s*=\s*"([0-9a-f]{40})"(.*\}\s*)$',
     re.MULTILINE,
 )
 WORKSPACE_DEPENDENCIES = re.compile(
@@ -153,12 +154,24 @@ def copy_tree(repo, tree, destination):
         raise ValueError(f"tracked source was omitted from the archive: {sorted(entries)[0]}")
 
 
-def localize_dependencies(path, prefix):
+def qualification_package_matches(name, pinned, qualification):
+    if qualification is None:
+        raise ValueError(f"missing qualification source identity for {name}")
+    package = f"crates/{name}"
+    pinned_tree = tree_at(ROOT, f"{pinned}:{package}")
+    qualification_tree = tree_at(ROOT, f"{qualification}:{package}")
+    if pinned_tree != qualification_tree:
+        raise ValueError(f"{name} at {pinned} differs from the selected qualification package")
+
+
+def localize_dependencies(path, prefix, qualification=None):
     original = path.read_text()
 
     def replace(match):
-        name, separator, repo, suffix = match.groups()
-        if OWNERS.get(name) != repo:
+        name, separator, repo, pinned, suffix = match.groups()
+        if repo == "rafter-qualification" and name in QUALIFICATION_TEST_PACKAGES:
+            qualification_package_matches(name, pinned, qualification)
+        elif OWNERS.get(name) != repo:
             raise ValueError(f"unexpected Git dependency {name} from {repo} in {path}")
         return f'{name}{separator}path = "{prefix}{name}"{suffix}'
 
@@ -168,7 +181,26 @@ def localize_dependencies(path, prefix):
     path.write_text(localized)
 
 
-def workspace_manifest(destination):
+def inherited_qualification_aliases(package_manifest, upstream_manifest, qualification):
+    aliases = set()
+    upstream = upstream_manifest.get("workspace", {}).get("dependencies", {})
+    tables = [package_manifest, *package_manifest.get("target", {}).values()]
+    for table in tables:
+        for section in ("dependencies", "dev-dependencies", "build-dependencies"):
+            for name, dependency in table.get(section, {}).items():
+                if (name not in QUALIFICATION_TEST_PACKAGES
+                        or not isinstance(dependency, dict) or dependency.get("workspace") is not True):
+                    continue
+                definition = upstream.get(name)
+                if (not isinstance(definition, dict) or definition.keys() != {"git", "rev"}
+                        or definition["git"] != "https://github.com/zraftz/rafter-qualification.git"):
+                    raise ValueError(f"unsupported upstream workspace definition for {name}")
+                qualification_package_matches(name, revision(definition["rev"]), qualification)
+                aliases.add(name)
+    return aliases
+
+
+def workspace_manifest(destination, qualification, qualification_aliases):
     path = destination / "Cargo.toml"
     original = path.read_text()
     packages = sorted({*tomllib.loads(original)["workspace"]["members"],
@@ -179,8 +211,17 @@ def workspace_manifest(destination):
     if count != 1:
         raise ValueError("qualification workspace has no unambiguous member list")
     declared = tomllib.loads(original)["workspace"]["dependencies"]
+    for name in qualification_aliases & declared.keys():
+        definition = declared[name]
+        if definition != {"path": f"crates/{name}"} and (
+            not isinstance(definition, dict)
+            or definition.keys() != {"git", "rev"}
+            or definition["git"] != "https://github.com/zraftz/rafter-qualification.git"
+        ):
+            raise ValueError(f"qualification workspace overrides the reviewed helper location for {name}")
     additional = "".join(
-        f'{name} = {{ path = "crates/{name}" }}\n' for name in sorted(OWNERS.keys() - declared.keys())
+        f'{name} = {{ path = "crates/{name}" }}\n'
+        for name in sorted((OWNERS.keys() | qualification_aliases) - declared.keys())
     )
     rewritten, count = WORKSPACE_DEPENDENCIES.subn(
         lambda match: match[0].rstrip() + "\n" + additional + "\n", rewritten, count=1,
@@ -188,9 +229,9 @@ def workspace_manifest(destination):
     if count != 1:
         raise ValueError("qualification workspace has no unambiguous dependency list")
     path.write_text(rewritten)
-    localize_dependencies(path, "crates/")
+    localize_dependencies(path, "crates/", qualification)
     for package in packages:
-        localize_dependencies(destination / package / "Cargo.toml", "../")
+        localize_dependencies(destination / package / "Cargo.toml", "../", qualification)
 
 
 def registry_pins(lockfile):
@@ -219,20 +260,26 @@ def compose(args, scratch):
     default_pins = json_file(destination / "components.json")
     commits = {**manifest["revisions"], "rafter-multiraft": revision(default_pins["rafter-multiraft"]["rev"])}
     components = {}
+    qualification_aliases = set()
     approved = registry_pins((destination / "Cargo.lock").read_bytes())
     for repo, packages in sorted(PACKAGE_SOURCES.items()):
         commit = commits[repo]
         path = source_location(args.source_root, scratch, repo, commit)
         tree = tree_at(path, commit)
         approved.update(registry_pins(git(path, "show", f"{commit}:Cargo.lock")))
+        upstream_manifest = tomllib.loads(git(path, "show", f"{commit}:Cargo.toml").decode())
         mapping = {}
         for name, source in sorted(packages.items()):
             target = f"crates/{name}"
             package_tree = tree if source == "." else tree_at(path, f"{commit}:{source}")
             copy_tree(path, package_tree, destination / target)
+            package_manifest = tomllib.loads((destination / target / "Cargo.toml").read_text())
+            qualification_aliases.update(
+                inherited_qualification_aliases(package_manifest, upstream_manifest, qualification)
+            )
             mapping[name] = {"source": source, "destination": target, "tree": package_tree}
         components[repo] = {"commit": commit, "tree": tree, "packages": mapping}
-    workspace_manifest(destination)
+    workspace_manifest(destination, qualification, qualification_aliases)
 
     proposed = args.cargo_lock.read_bytes()
     if not registry_pins(proposed) <= approved:

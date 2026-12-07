@@ -5,7 +5,7 @@ producer = "0.0.3-rc.8"
 contract_sha256 = "883d04a8b7fc0a8173de134d765483931c71f5164c2b0f4abf1d5349ace3bed3"
 
 [analysis]
-inventory_sha256 = "a42dbdb8d47630fb1ff44e342e5b3be360b2802f26b1b48f3a3c23653d20d618"
+inventory_sha256 = "71b60ddced07e956b148876a766f724c68e65edf78adb6d325706b058d78efb1"
 exclusions_sha256 = "c8f357a401dfab61a459168fdafaee9de721f9317c00b1dce1bf9d3533fdb91f"
 cargo_lock_sha256 = "bfbdda255b12c58db15e203db11cbb790f5983c83f6281969007c41e7687e8b2"
 cargo_features_sha256 = "5fd46c224616479f5cdbf523e904547636692498de54173630ad4f2cd8422f4b"
@@ -13,11 +13,11 @@ feature_worlds_sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991
 feature_worlds = 0
 packages = 6
 targets = 17
-physical_rust_files = 1096
-base_source_contexts = 1815
+physical_rust_files = 1097
+base_source_contexts = 1817
 derived_source_contexts = 0
-source_facts = 363194
-projection_queries = 1114530
+source_facts = 364314
+projection_queries = 1119966
 projected_facts = 1866
 unresolved_bindings = 0
 analyzer_semantics = 6

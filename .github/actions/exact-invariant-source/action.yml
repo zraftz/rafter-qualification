@@ -1,0 +1,120 @@
+name: Compose exact release invariant source
+description: Build a local source workspace from the reviewed Git pins and locked dependency graph.
+inputs:
+  qualification_sha:
+    description: Reviewed qualification commit SHA.
+    required: true
+  release_repo:
+    description: Repository that owns the reviewed release manifest.
+    required: true
+  release_sha:
+    description: Reviewed release repository commit SHA.
+    required: true
+  release_tag:
+    description: Candidate release tag.
+    required: true
+  release_manifest_sha256:
+    description: Expected SHA-256 of the tracked release manifest.
+    required: true
+  composed_lock_sha256:
+    description: Expected SHA-256 of its tracked composed workspace lockfile.
+    required: true
+  tla:
+    description: Install the pinned TLC interpreter for this job.
+    default: 'false'
+outputs:
+  source_tree:
+    description: Git tree ID of the composed exact source.
+    value: ${{ steps.compose.outputs.source_tree }}
+runs:
+  using: composite
+  steps:
+    - name: Validate exact input identities
+      shell: bash
+      env:
+        QUALIFICATION_SHA: ${{ inputs.qualification_sha }}
+        RELEASE_REPO: ${{ inputs.release_repo }}
+        RELEASE_SHA: ${{ inputs.release_sha }}
+        RELEASE_TAG: ${{ inputs.release_tag }}
+        MANIFEST_SHA: ${{ inputs.release_manifest_sha256 }}
+        LOCK_SHA: ${{ inputs.composed_lock_sha256 }}
+      run: |
+        [[ "$QUALIFICATION_SHA" =~ ^[0-9a-f]{40}$ ]]
+        [[ "$RELEASE_REPO" == zraftz/releases && "$RELEASE_REPO" == "$GITHUB_REPOSITORY" ]]
+        [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ && "$RELEASE_SHA" == "$GITHUB_SHA" ]]
+        [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-+][A-Za-z0-9.+-]+)?$ ]]
+        [[ "$MANIFEST_SHA" =~ ^[0-9a-f]{64}$ && "$LOCK_SHA" =~ ^[0-9a-f]{64}$ ]]
+        test "$(git -C "$GITHUB_WORKSPACE/qualification" rev-parse HEAD)" = "$QUALIFICATION_SHA"
+
+    - name: Check out the release contract and workspace lockfile
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: ${{ inputs.release_repo }}
+        ref: ${{ inputs.release_sha }}
+        path: release-contract
+        persist-credentials: false
+
+    - name: Install the pinned Rust toolchain and isolate Cargo
+      shell: bash
+      run: |
+        rustup toolchain install 1.88.0 --profile minimal
+        cargo_home="$RUNNER_TEMP/release-invariant-cargo"
+        cargo_target="$RUNNER_TEMP/release-invariant-target"
+        mkdir -m 0700 "$cargo_home" "$cargo_target"
+        {
+          printf 'RUSTUP_TOOLCHAIN=1.88.0\n'
+          printf 'CARGO_HOME=%s\n' "$cargo_home"
+          printf 'CARGO_TARGET_DIR=%s\n' "$cargo_target"
+        } >> "$GITHUB_ENV"
+
+    - name: Authenticate and compose the selected manifest and lock
+      id: compose
+      shell: bash
+      env:
+        RELEASE_SHA: ${{ inputs.release_sha }}
+        RELEASE_TAG: ${{ inputs.release_tag }}
+        MANIFEST_SHA: ${{ inputs.release_manifest_sha256 }}
+        LOCK_SHA: ${{ inputs.composed_lock_sha256 }}
+      run: |
+        contract="$GITHUB_WORKSPACE/release-contract"
+        test "$(git -C "$contract" rev-parse HEAD)" = "$RELEASE_SHA"
+        reviewed="$RUNNER_TEMP/reviewed-release"
+        workspace="$RUNNER_TEMP/exact-invariant-source"
+        mkdir -m 0700 "$reviewed"
+        git -C "$contract" show "HEAD:releases/$RELEASE_TAG.json" > "$reviewed/manifest.json"
+        git -C "$contract" show "HEAD:release-locks/$RELEASE_TAG/Cargo.lock" > "$reviewed/Cargo.lock"
+        printf '%s  %s\n' "$MANIFEST_SHA" "$reviewed/manifest.json" "$LOCK_SHA" "$reviewed/Cargo.lock" \
+          | sha256sum --check --strict
+        tree=$(python3 "$GITHUB_WORKSPACE/qualification/scripts/compose-invariant-source.py" \
+          --release-manifest "$reviewed/manifest.json" --cargo-lock "$reviewed/Cargo.lock" \
+          --output "$workspace")
+        [[ "$tree" =~ ^[0-9a-f]{40}$ ]]
+        (cd "$workspace" && cargo fetch --locked && cargo metadata --locked --offline --format-version 1 >/dev/null)
+        test "$(sha256sum "$workspace/Cargo.lock" | cut -d ' ' -f 1)" = "$LOCK_SHA"
+        git -C "$workspace" diff-files --quiet
+        printf 'source_tree=%s\n' "$tree" >> "$GITHUB_OUTPUT"
+        {
+          printf 'RAFTER_INVARIANT_SOURCE_TREE=%s\n' "$tree"
+          printf 'EXACT_INVARIANT_SOURCE=%s\n' "$workspace"
+        } >> "$GITHUB_ENV"
+
+    - name: Install the pinned Java runtime
+      if: inputs.tla == 'true'
+      uses: actions/setup-java@c1e323688fd81a25caa38c78aa6df2d33d3e20d9
+      with:
+        distribution: temurin
+        java-version: 21.0.11+10.0.LTS
+        architecture: x64
+        check-latest: false
+
+    - name: Install the pinned TLA+ tools
+      if: inputs.tla == 'true'
+      uses: zactionsz/tla-tools@71c0d7d618cd49aa957740719d66a164a170bb70
+      with:
+        version: '2026.08.11.125311'
+        sha256: ab323b79802aedc3203b3f9af37c6aca3ed43f4e0225b36f2aa77b26de46c05f
+
+    - name: Stage the pinned Java tool at its reviewed cache path
+      if: inputs.tla == 'true'
+      shell: bash
+      run: install -D -m 0444 "$TLA2TOOLS_JAR" "$EXACT_INVARIANT_SOURCE/tools/cache/tla2tools.jar"

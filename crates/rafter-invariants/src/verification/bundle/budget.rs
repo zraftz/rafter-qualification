@@ -95,7 +95,7 @@ impl ProfileBudget {
                 AggregateError::new("profile receipt byte budget overflowed u64".to_owned())
             })?;
         let artifact_bytes = match profile {
-            "pr" => 3 * GIB / 2,
+            "pr" | "release" => 3 * GIB / 2,
             "nightly" => 4 * GIB,
             "weekly" => 6 * GIB,
             _ => {

@@ -22,6 +22,17 @@ pub(in crate::verification) use model::RegistryReceipt;
 
 const REGISTRY_PARENT: &str = "target/rafter-invariants/verified-registry";
 
+pub(super) fn locked_package_count(
+    source_root: &Path,
+    expected_sha256: &str,
+) -> Result<usize, Box<dyn Error>> {
+    let locked = lock::parse(&source_root.join("Cargo.lock"))?;
+    if locked.lock_sha256 != expected_sha256 {
+        return Err("registry package count is not bound to the authenticated Cargo.lock".into());
+    }
+    Ok(locked.packages.len())
+}
+
 pub(super) struct RegistrySnapshot {
     _parent: HeldDirectory,
     _directory: tempfile::TempDir,
@@ -233,3 +244,29 @@ fn digest_frame(digest: &mut Sha256, bytes: &[u8]) {
 #[cfg(test)]
 #[path = "registry_snapshot/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod source_bound_count_tests {
+    use super::*;
+
+    #[test]
+    fn derived_package_count_requires_the_authenticated_lockfile() {
+        let root = tempfile::tempdir().expect("temporary lockfile");
+        let lockfile = root.path().join("Cargo.lock");
+        let lock = format!(
+            "version = 4\n[[package]]\nname = \"owned\"\nversion = \"0.1.0\"\n\n\
+             [[package]]\nname = \"example\"\nversion = \"1.0.0\"\n\
+             source = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"{}\"\n",
+            "a".repeat(64),
+        );
+        fs::write(&lockfile, &lock).expect("write the reviewed lockfile");
+        let expected_digest = format!("{:x}", Sha256::digest(lock.as_bytes()));
+        assert_eq!(
+            locked_package_count(root.path(), &expected_digest).unwrap(),
+            1
+        );
+        fs::write(lockfile, lock.replace("1.0.0", "2.0.0")).expect("change a locked version");
+        let error = locked_package_count(root.path(), &expected_digest).unwrap_err();
+        assert!(error.to_string().contains("authenticated Cargo.lock"));
+    }
+}

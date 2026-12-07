@@ -7,7 +7,7 @@
   "required": ["schema_version", "profile", "source_ref", "summary", "artifacts", "invariants"],
   "properties": {
     "schema_version": { "const": 2 },
-    "profile": { "enum": ["pr", "nightly", "weekly"] },
+    "profile": { "enum": ["pr", "nightly", "weekly", "release"] },
     "source_ref": { "type": "string", "minLength": 1 },
     "summary": { "$ref": "#/$defs/summary" },
     "artifacts": { "type": "array", "maxItems": 4096, "items": { "$ref": "#/$defs/artifact" } },

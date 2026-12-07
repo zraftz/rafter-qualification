@@ -24,7 +24,7 @@ const SCHEDULED_MUTATION_SUITE_TIMEOUT: Duration = Duration::from_secs(8 * 60);
 pub(super) const QUALIFICATION_PHASE_COUNT: usize = DETECTOR_PROBES.len() + 1;
 
 pub(super) fn probe_timeout(profile: &str) -> Duration {
-    if profile == "pr" {
+    if matches!(profile, "pr" | "release") {
         PR_PROBE_TIMEOUT
     } else {
         SCHEDULED_PROBE_TIMEOUT
@@ -32,7 +32,7 @@ pub(super) fn probe_timeout(profile: &str) -> Duration {
 }
 
 pub(super) fn mutation_suite_timeout(profile: &str) -> Duration {
-    if profile == "pr" {
+    if matches!(profile, "pr" | "release") {
         PR_MUTATION_SUITE_TIMEOUT
     } else {
         SCHEDULED_MUTATION_SUITE_TIMEOUT

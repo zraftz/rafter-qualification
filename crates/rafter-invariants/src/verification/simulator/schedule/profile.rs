@@ -18,8 +18,8 @@ pub(super) fn validate_scanned_simulator_schedule(
     configuration: &SimulatorRunnerConfiguration,
     logs: &[ScannedSimulatorLog<'_>],
 ) -> Result<(), AggregateError> {
-    if profile == "pr" {
-        return validate_pr_soak_schedule(configuration, logs);
+    if matches!(profile, "pr" | "release") {
+        return validate_pr_soak_schedule(profile, configuration, logs);
     }
     let seed_count = configuration
         .seed_count
@@ -58,6 +58,7 @@ pub(super) fn validate_scanned_simulator_schedule(
         || !profile_total_is_rederived(model_profile, &configuration.state_floors, &logs[0].events)
         || !soak_seeds_are_rederived(
             model_profile,
+            "lease",
             &expected_seeds,
             configuration.soak_steps,
             logs[0].events.iter(),
@@ -93,6 +94,7 @@ pub(crate) fn validate_simulator_schedule(
 }
 
 fn validate_pr_soak_schedule(
+    profile: &str,
     configuration: &SimulatorRunnerConfiguration,
     logs: &[ScannedSimulatorLog<'_>],
 ) -> Result<(), AggregateError> {
@@ -113,6 +115,11 @@ fn validate_pr_soak_schedule(
     if seed_line_count != 1
         || !soak_seeds_are_rederived(
             "raft",
+            if profile == "release" {
+                "quorum-read"
+            } else {
+                "lease"
+            },
             EXPECTED_SEEDS,
             configuration.soak_steps,
             logs.iter().flat_map(|log| log.events.iter()),
@@ -166,6 +173,7 @@ fn profile_total_is_rederived(
 
 fn soak_seeds_are_rederived<'a>(
     model_profile: &str,
+    read_variant: &str,
     expected_seeds: &str,
     expected_steps: u64,
     events: impl IntoIterator<Item = &'a Value>,
@@ -179,7 +187,7 @@ fn soak_seeds_are_rederived<'a>(
     };
     let expected_checks = [
         format!("{model_profile}-soak"),
-        format!("{model_profile}-soak-lease"),
+        format!("{model_profile}-soak-{read_variant}"),
         format!("{model_profile}-soak-membership"),
     ];
     let expected = expected_checks
@@ -213,4 +221,35 @@ fn soak_seeds_are_rederived<'a>(
     observed.len() == expected.len()
         && observed.keys().cloned().collect::<BTreeSet<_>>() == expected
         && observed.values().all(|count| *count == 1)
+}
+
+#[cfg(test)]
+mod release_tests {
+    //! The release soak inventory includes the quorum-read lane.
+
+    use super::soak_seeds_are_rederived;
+    use serde_json::json;
+
+    #[test]
+    fn release_soak_requires_quorum_read_events_and_rejects_legacy_lease_events() {
+        let events = ["raft-soak", "raft-soak-quorum-read", "raft-soak-membership"].map(|check| {
+            json!({
+                "event": "soak-check",
+                "check_id": check,
+                "status": "pass",
+                "seed": 0x9103,
+                "steps": 320,
+            })
+        });
+        assert!(soak_seeds_are_rederived(
+            "raft",
+            "quorum-read",
+            "0x9103",
+            320,
+            &events,
+        ));
+        assert!(!soak_seeds_are_rederived(
+            "raft", "lease", "0x9103", 320, &events,
+        ));
+    }
 }

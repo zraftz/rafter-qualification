@@ -3,8 +3,8 @@
 use std::collections::BTreeSet;
 
 use super::{
-    model::PROFILE_SCHEMA_VERSION, ClausePolicy, EvidenceLayer, EvidencePolicy, EvidenceStrength,
-    ProfileManifest, RequiredClauseStrength, RunnerContract,
+    model::PROFILE_SCHEMA_VERSION, ClausePolicy, DetectorReplayPolicy, EvidenceLayer,
+    EvidencePolicy, EvidenceStrength, ProfileManifest, RequiredClauseStrength, RunnerContract,
 };
 use crate::contract::{catalog::Catalog, error::CatalogError};
 
@@ -36,15 +36,17 @@ impl ProfileManifest {
                 "reviewed_ids must contain exactly the registry's 44 unique IDs".to_owned(),
             ));
         }
-        if self
+        let profiles = self
             .profiles
             .keys()
             .map(String::as_str)
-            .collect::<BTreeSet<_>>()
-            != BTreeSet::from(["pr", "nightly", "weekly"])
+            .collect::<BTreeSet<_>>();
+        if profiles != BTreeSet::from(["pr", "nightly", "weekly"])
+            && profiles != BTreeSet::from(["release"])
         {
             return Err(CatalogError(
-                "profile manifest must contain exactly pr, nightly, and weekly".to_owned(),
+                "profile manifest must contain exactly pr, nightly, and weekly or exactly release"
+                    .to_owned(),
             ));
         }
         if self
@@ -52,13 +54,13 @@ impl ProfileManifest {
             .keys()
             .map(String::as_str)
             .collect::<BTreeSet<_>>()
-            != BTreeSet::from(["pr", "nightly", "weekly"])
+            != profiles
         {
             return Err(CatalogError(
-                "verifier contracts must contain exactly pr, nightly, and weekly".to_owned(),
+                "verifier contracts must match the declared profiles".to_owned(),
             ));
         }
-        for profile in ["pr", "nightly", "weekly"] {
+        for profile in profiles {
             self.validate_profile(profile, catalog)?;
         }
         Ok(())
@@ -123,15 +125,27 @@ fn validate_verifier(
     verifier: &super::VerifierContract,
 ) -> Result<(), CatalogError> {
     let replay = &verifier.detector_replay;
-    let valid = replay.required_inventory_sha256
-        == super::replay::REVIEWED_DETECTOR_REPLAY_INVENTORY_SHA256
-        && replay.required_registry_packages == 256
+
+    let valid_binding = if profile == "release" {
+        replay.policy == DetectorReplayPolicy::AuthenticatedProjectedReleaseFreshExecutionV1
+            && replay.required_inventory_sha256 == "source-derived"
+            && replay.required_registry_packages == 0
+            && replay.required_unique_fixtures == 0
+            && replay.required_evidence_bindings == 0
+            && replay.required_targets == 0
+    } else {
+        replay.policy == DetectorReplayPolicy::AuthenticatedSourceFreshExecutionV1
+            && replay.required_inventory_sha256
+                == super::replay::REVIEWED_DETECTOR_REPLAY_INVENTORY_SHA256
+            && replay.required_registry_packages == 256
+            && replay.required_unique_fixtures == 77
+            && replay.required_evidence_bindings == 79
+            && replay.required_targets == 2
+    };
+    let valid = valid_binding
         && replay.maximum_registry_archive_bytes == 268_435_456
         && replay.maximum_registry_expanded_bytes == 2_147_483_648
         && replay.maximum_registry_entries == 250_000
-        && replay.required_unique_fixtures == 77
-        && replay.required_evidence_bindings == 79
-        && replay.required_targets == 2
         && replay.compile_timeout_seconds == 600
         && replay.fixture_timeout_seconds == 30
         && replay.total_timeout_seconds
@@ -146,7 +160,7 @@ fn validate_verifier(
 
 fn required_layers(profile: &str) -> &'static [EvidenceLayer] {
     match profile {
-        "pr" => &[
+        "pr" | "release" => &[
             EvidenceLayer::Tests,
             EvidenceLayer::Simulator,
             EvidenceLayer::Tla,

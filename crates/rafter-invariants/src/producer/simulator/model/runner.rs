@@ -146,7 +146,7 @@ pub(super) fn execution_plan(
     source_ref: &str,
 ) -> Result<Vec<ModelRun>, Box<dyn Error>> {
     let runs = match profile {
-        "pr" => vec![model_run("fast", None), model_run("raft-soak", None)],
+        "pr" | "release" => vec![model_run("fast", None), model_run("raft-soak", None)],
         // Which model profile a scheduled lane invokes is contract-owned;
         // weekly currently shares nightly's, so it must not be spelled here.
         "nightly" | "weekly" => {

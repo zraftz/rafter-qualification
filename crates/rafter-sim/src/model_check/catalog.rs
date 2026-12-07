@@ -37,6 +37,8 @@ pub(super) const MB_04_MONOTONE_CONFIGURATION_TRANSITION_AND_IDENTITY: &str =
 pub(super) const RD_03_READ_BARRIER_COVERS_COMMITTED_FLOOR: &str =
     "RD-03 read barrier covers committed floor";
 pub(super) const RD_04_APPLY_BEFORE_SERVING_A_READ: &str = "RD-04 apply before serving a read";
+pub(super) const RD_05_QUORUM_READS_WITH_LEASES_DISABLED: &str =
+    "RD-05 quorum reads with leases disabled";
 pub(super) const RD_06_CLIENT_HISTORY_LINEARIZABILITY: &str =
     "RD-06 client history linearizability";
 pub(super) const PS_03_EXACT_DURABLE_RESTART: &str = "PS-03 exact durable restart";
@@ -79,6 +81,7 @@ pub fn reviewed_invariant_id(label: &str) -> Option<&str> {
             | MB_04_MONOTONE_CONFIGURATION_TRANSITION_AND_IDENTITY
             | RD_03_READ_BARRIER_COVERS_COMMITTED_FLOOR
             | RD_04_APPLY_BEFORE_SERVING_A_READ
+            | RD_05_QUORUM_READS_WITH_LEASES_DISABLED
             | RD_06_CLIENT_HISTORY_LINEARIZABILITY
             | PS_03_EXACT_DURABLE_RESTART
             | PS_04_APPLIED_FLOOR_RECOVERY

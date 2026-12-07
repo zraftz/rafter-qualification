@@ -60,9 +60,17 @@ The [original-profile replay](.github/workflows/invariant-replay.yml) runs the
 `zsumz/rafter` checkout and retains the reports. Its verdicts apply to that
 checkout. The split release stack requires its own source-bound verdicts.
 
-The split kernel disables lease reads. The legacy catalog retains its positive
-lease-read obligations, including the membership and read tests that exercise
-them. Complete verdicts on release pins require a reviewed evidence mapping
-and restored detector markers in the component test suites.
+The [release catalog](docs/raft-release-invariants.md) preserves the 44
+invariant IDs and specifies the split stack's quorum-only read policy.
+The release profile checks that a lease request grants no local read, even
+after a prior read completes. Every read requires its own quorum confirmation.
+The original lease-enabled catalog and profiles remain available for their
+original source.
+
+The reusable [exact-pin verifier workflow](.github/workflows/verify-release-pins.yml)
+checks the tracked candidate manifest and composed lockfile from the release
+repository. It produces test, simulator, and TLA+ evidence against the
+[composed source tree](docs/invariant-source-composition.md), independently
+verifies the reports, and emits a receipt only for a complete 44-green result.
 
 [Apache-2.0 license](LICENSE)

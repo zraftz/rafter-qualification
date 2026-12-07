@@ -5,7 +5,7 @@
 
 use super::Observation;
 
-pub(super) const ALL: [Observation; 76] = [
+pub(super) const ALL: [Observation; 77] = [
     Observation::WellFormedStatesChecked,
     Observation::TermAdvances,
     Observation::SameTermVoteReobservations,
@@ -51,6 +51,7 @@ pub(super) const ALL: [Observation; 76] = [
     Observation::CommittedConfigurationAdvances,
     Observation::SameIndexCommittedConfigurationIdentityChecks,
     Observation::RegisteredReadGrants,
+    Observation::RequestedLeaseFreshQuorumObserved,
     Observation::MatchedReadGrantRegistrations,
     Observation::ReadGrantCommittedFloorComparisons,
     Observation::CompletedReads,
@@ -144,6 +145,7 @@ impl Observation {
                 "same_index_committed_configuration_identity_checks"
             }
             Self::RegisteredReadGrants => "registered_read_grants",
+            Self::RequestedLeaseFreshQuorumObserved => "requested_lease_fresh_quorum_observed",
             Self::MatchedReadGrantRegistrations => "matched_read_grant_registrations",
             Self::ReadGrantCommittedFloorComparisons => "read_grant_committed_floor_comparisons",
             Self::CompletedReads => "completed_reads",

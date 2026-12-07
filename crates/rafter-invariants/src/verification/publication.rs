@@ -45,17 +45,37 @@ impl VerifierArchiveExpectation {
         manifest: &ProfileManifest,
     ) -> Result<Self, Box<dyn Error>> {
         let root = std::fs::canonicalize(root)?;
-        let reviewed_manifest = reviewed_profile_manifest(&root, manifest)?;
-        let contract = reviewed_manifest
-            .verifiers
-            .get(profile)
-            .ok_or_else(|| format!("profile {profile} has no verifier contract"))?
-            .detector_replay
-            .clone();
-        let mut source = SourceVerifier::capture(&root)?;
-        let deadline = std::time::Instant::now()
-            .checked_add(EXPECTATION_TIMEOUT)
-            .ok_or("verifier archive expectation deadline overflow")?;
+        let (mut source, contract, deadline) = if profile == "release" {
+            let source = SourceVerifier::capture(&root)?;
+            let reviewed =
+                crate::verification::detector_replay::reviewed_projected_manifest(&source)?;
+            if manifest != &reviewed {
+                return Err(
+                    "supplied release profile differs from the authenticated projected profile"
+                        .into(),
+                );
+            }
+            let declared = &reviewed
+                .verifiers
+                .get(profile)
+                .ok_or("authenticated release profile has no verifier contract")?
+                .detector_replay;
+            let deadline = expectation_deadline()?;
+            let (_, contract) = crate::verification::detector_replay::prepare_projected_release(
+                &source, declared, deadline,
+            )?;
+            (source, contract, deadline)
+        } else {
+            let reviewed_manifest = reviewed_profile_manifest(&root, manifest)?;
+            let contract = reviewed_manifest
+                .verifiers
+                .get(profile)
+                .ok_or_else(|| format!("profile {profile} has no verifier contract"))?
+                .detector_replay
+                .clone();
+            let source = SourceVerifier::capture(&root)?;
+            (source, contract, expectation_deadline()?)
+        };
         let registry = source
             .prepare_compilation_source(RegistryMaterializationPolicy {
                 required_packages: contract.required_registry_packages,
@@ -100,6 +120,12 @@ impl VerifierArchiveExpectation {
             source: None,
         }
     }
+}
+
+fn expectation_deadline() -> Result<std::time::Instant, Box<dyn Error>> {
+    std::time::Instant::now()
+        .checked_add(EXPECTATION_TIMEOUT)
+        .ok_or_else(|| "verifier archive expectation deadline overflow".into())
 }
 
 fn reviewed_profile_manifest(

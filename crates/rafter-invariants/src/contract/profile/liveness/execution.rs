@@ -10,13 +10,19 @@ pub(crate) fn expected_execution_contract(
     // nightly's profile until a >=32GB runner exists, so it emits nightly's
     // soak identity and bounds. See `scheduled_model_profile`.
     let (profile_id, steps, maxima, tick_skew_weight) = match profile {
-        "pr" => ("raft-soak", 320, [24, 12, 4, 8, 2, 2, 2], 3),
+        "pr" | "release" => ("raft-soak", 320, [24, 12, 4, 8, 2, 2, 2], 3),
         "nightly" | "weekly" => ("raft-nightly-soak", 1024, [64, 32, 4, 16, 2, 2, 2], 3),
         value => return Err(format!("unsupported simulator profile `{value}`")),
     };
     let (suffix, check_kind, node_config_id, node_count) = match canonical_check {
         "raft-soak" => ("", "standard", "three-node-standard-v1", 3),
-        "raft-soak-lease" => ("-lease", "lease", "three-node-lease-v1", 3),
+        "raft-soak-lease" if profile != "release" => ("-lease", "lease", "three-node-lease-v1", 3),
+        "raft-soak-quorum-read" if profile == "release" => (
+            "-quorum-read",
+            "quorum_read",
+            "three-node-quorum-read-v1",
+            3,
+        ),
         "raft-soak-membership" => (
             "-membership",
             "membership",

@@ -14,6 +14,9 @@ pub enum DetectorReplayPolicy {
     /// Authenticate source, then perform a fresh verifier-owned execution.
     #[serde(rename = "authenticated-source-fresh-execution-v1")]
     AuthenticatedSourceFreshExecutionV1,
+    /// Derive replay expectations from the authenticated exact release projection.
+    #[serde(rename = "authenticated-projected-release-fresh-execution-v1")]
+    AuthenticatedProjectedReleaseFreshExecutionV1,
 }
 
 /// Source capability accepted by detector replay.

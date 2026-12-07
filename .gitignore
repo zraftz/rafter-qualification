@@ -1,3 +1,7 @@
 /target/
 __pycache__/
 /crates/rafter-invariants/target/
+
+/artifacts/invariants/
+/specs/tla/**/states/
+/tools/cache/
