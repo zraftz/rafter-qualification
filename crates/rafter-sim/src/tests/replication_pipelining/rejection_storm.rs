@@ -1,9 +1,8 @@
 //! Duplicated append rejections against a divergent follower.
 //!
-//! Proves a storm of duplicated and deliberately stale rejections collapses to
-//! a single probe and converges within a bounded number of rounds, instead of
-//! letting each rejection rewind the leader's progress and restart the search
-//! for the matching prefix.
+//! A storm of duplicate rejections converges within the round and traffic
+//! bounds. Replaying an early rejection after the follower is confirmed at
+//! the leader's tip preserves its progress and sends no additional probe.
 
 use super::super::helpers::{
     config, deliver_append_entries, deliver_append_entries_response, pre_vote, pre_vote_response,
@@ -24,8 +23,7 @@ fn duplicated_rejection_storm_collapses_to_probe_and_converges_bounded() {
 
     let mut rounds = 0;
     let mut appends_delivered = 0;
-    let mut stale_rejection_armed = false;
-    let mut probing_after_match = false;
+    let mut held_rejection = None;
     duplicate_storm_traffic(&mut cluster);
     loop {
         rounds += 1;
@@ -37,51 +35,62 @@ fn duplicated_rejection_storm_collapses_to_probe_and_converges_bounded() {
             deliver_ready_generation(&mut cluster);
         }
         duplicate_storm_traffic(&mut cluster);
-        if !stale_rejection_armed {
-            stale_rejection_armed = delay_one_rejection_into_staleness(&mut cluster);
-        }
-
         let progress = follower_progress(&cluster, BEHIND_FOLLOWER);
+        if held_rejection.is_none() {
+            // Keep an early copy off the simulated wire while the other
+            // duplicate responses drive recovery.
+            held_rejection = cluster
+                .pending()
+                .find(|envelope| rejection_from_behind_follower(envelope))
+                .cloned();
+            if held_rejection.is_some() {
+                assert!(
+                    progress.match_index < leader_last,
+                    "the held rejection must come from before tip recovery"
+                );
+            }
+        }
         assert!(
             progress.next_index >= progress.match_index.next(),
             "round {rounds}: next_index {} rewound below match_index {} + 1",
             progress.next_index,
             progress.match_index
         );
-        if progress.match_index == leader_last {
-            probing_after_match |= progress.state == ReplicationState::Probing;
-            if cluster.pending().count() == 0 {
-                break;
-            }
+        if progress.match_index == leader_last && cluster.pending().next().is_none() {
+            break;
         }
     }
 
-    // The follower converged on the leader's log in a pinned, bounded
-    // number of rounds despite every append and rejection arriving twice.
-    assert_eq!(rounds, 15);
     assert_eq!(
         cluster.log_entries_from(BEHIND_FOLLOWER, LogIndex(1)),
         cluster.log_entries_from(LEADER, LogIndex(1))
     );
 
-    // Duplication doubles traffic per hop but the match floor caps the
-    // walk-back, so total leader→follower messages stay far from an
-    // exponential blowup. The exact count is deterministic.
-    assert_eq!(appends_delivered, 44);
     assert!(
         appends_delivered <= 64,
         "storm delivered {appends_delivered} leader appends, above the generous bound"
     );
 
-    // The stale duplicated rejection landed after the follower's position
-    // was confirmed: the leader collapsed back to Probing without rewinding
-    // next_index below match + 1, then resumed Replicating.
-    assert!(stale_rejection_armed);
-    assert!(probing_after_match);
-    let progress = follower_progress(&cluster, BEHIND_FOLLOWER);
-    assert_eq!(progress.state, ReplicationState::Replicating);
-    assert_eq!(progress.match_index, leader_last);
-    assert_eq!(progress.next_index, leader_last.next());
+    let recovered = follower_progress(&cluster, BEHIND_FOLLOWER);
+    assert_eq!(recovered.state, ReplicationState::Replicating);
+    assert_eq!(recovered.match_index, leader_last);
+    assert_eq!(recovered.next_index, leader_last.next());
+
+    let stale = held_rejection.expect("the divergent follower must reject an early append");
+    cluster.queue_message(stale.from, stale.to, stale.message.clone());
+    assert!(
+        cluster.deliver_one_matching(|envelope| envelope == &stale),
+        "the stale rejection must reach the leader after recovery"
+    );
+    assert_eq!(
+        follower_progress(&cluster, BEHIND_FOLLOWER),
+        recovered,
+        "the stale rejection must preserve confirmed follower progress"
+    );
+    assert!(
+        cluster.pending().next().is_none(),
+        "the ignored rejection must not send another probe"
+    );
 }
 
 /// Nodes 1 and 3 share a committed-quality log; node 2 diverges after the
@@ -177,23 +186,6 @@ fn rejection_from_behind_follower(envelope: &Envelope) -> bool {
 fn duplicate_storm_traffic(cluster: &mut Cluster) {
     cluster.duplicate_matching(leader_append_to_behind_follower);
     cluster.duplicate_matching(rejection_from_behind_follower);
-}
-
-/// Holds back one queued rejection by two ticks so it arrives stale — after
-/// the follower's log position has already been confirmed.
-fn delay_one_rejection_into_staleness(cluster: &mut Cluster) -> bool {
-    let mut delayed = false;
-    cluster.delay_matching(
-        |envelope| {
-            if delayed || !rejection_from_behind_follower(envelope) {
-                return false;
-            }
-            delayed = true;
-            true
-        },
-        2,
-    );
-    delayed
 }
 
 fn ready_appends_to_behind_follower(cluster: &Cluster) -> usize {

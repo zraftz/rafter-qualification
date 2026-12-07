@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -18,6 +19,62 @@ BASE = {
 QUALIFICATION = BASE | {"rafter-app", "rafter-multiraft"}
 STARTER = BASE | {"rafter-app", "rafter-service", "rafter-transport-tls"}
 PROFILES = ("rust", "explore", "tla", "maelstrom", "starter")
+MAELSTROM_PREFIX = "RAFTER_MAELSTROM_"
+MAELSTROM_CRASH = MAELSTROM_PREFIX + "CRASH_AFTER_APP_PERSIST_ONCE"
+MAELSTROM_RUNTIME_ENV = (
+    "HOME", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "TZ",
+)
+
+
+def maelstrom_environment(caller):
+    def number(setting, default, minimum=1):
+        key = MAELSTROM_PREFIX + setting
+        raw = caller.get(key, default)
+        if not re.fullmatch(r"\+?[0-9]+", raw):
+            raise ValueError(f"{key} must be an integer from {minimum} to {2**64 - 1}")
+        digits = raw.removeprefix("+").lstrip("0") or "0"
+        if len(digits) > 20 or not minimum <= int(digits) < 2**64:
+            raise ValueError(f"{key} must be an integer from {minimum} to {2**64 - 1}")
+        return digits
+
+    election = number("ELECTION_TIMEOUT_TICKS", "5")
+    membership_key = MAELSTROM_PREFIX + "MEMBERSHIP_PLAN"
+    requested_membership = caller.get(membership_key, "")
+    if requested_membership in ("", "none", "off", "disabled"):
+        membership = "disabled"
+    elif requested_membership in ("remove-last-voter", "remove_last_voter"):
+        membership = "remove-last-voter"
+    else:
+        raise ValueError(f"{membership_key} must be disabled or remove-last-voter")
+
+    # Preserve the workload runner's empty-value semantics. The Maelstrom
+    # command parses these options, including relative concurrency such as 2n.
+    settings = {
+        "TIME_LIMIT": caller.get(MAELSTROM_PREFIX + "TIME_LIMIT") or "20",
+        "RATE": caller.get(MAELSTROM_PREFIX + "RATE") or "100",
+        "CONCURRENCY": caller.get(MAELSTROM_PREFIX + "CONCURRENCY") or "6",
+        "ELECTION_TIMEOUT_TICKS": election,
+        "HEARTBEAT_INTERVAL_TICKS": number("HEARTBEAT_INTERVAL_TICKS", "2"),
+        "ANSWER_DEADLINE_TICKS": number("ANSWER_DEADLINE_TICKS", election),
+        "TICK_INTERVAL_MS": number("TICK_INTERVAL_MS", "50", 5),
+        "SNAPSHOT_EVERY": number("SNAPSHOT_EVERY", "0", 0),
+        "MEMBERSHIP_PLAN": membership,
+    }
+    recorded = {MAELSTROM_PREFIX + name: value for name, value in settings.items()}
+    # The node treats the flag's presence, even an empty value, as enabled.
+    recorded[MAELSTROM_CRASH] = "1" if MAELSTROM_CRASH in caller else None
+    unsupported = sorted(name for name in caller if name.startswith(MAELSTROM_PREFIX) and name not in recorded)
+    if unsupported:
+        raise ValueError("unsupported Maelstrom profile settings: " + ", ".join(unsupported))
+
+    # Keep only the infrastructure needed to start the local distribution.
+    # The receipt contains Rafter inputs alone, never the caller's environment.
+    child = {name: caller[name] for name in MAELSTROM_RUNTIME_ENV if name in caller}
+    child["PATH"] = os.pathsep.join(
+        os.path.abspath(entry) for entry in caller.get("PATH", os.defpath).split(os.pathsep)
+    )
+    child.update((name, value) for name, value in recorded.items() if value is not None)
+    return recorded, child
 
 
 def output(command, directory=ROOT, **options):
@@ -85,7 +142,7 @@ def plan(args, pins, evidence):
     cargo = ["cargo"]
     if profile == "rust":
         test = cargo + ["test", "--locked", "--workspace", "--target-dir", target]
-        return [(ROOT, test + ["--", "--list"]), (ROOT, test)]
+        return [(ROOT, test + ["--", "--list"], None), (ROOT, test, None)]
     if profile == "explore":
         command = cargo + [
             "run", "--locked", "--target-dir", target, "-p", "rafter-sim",
@@ -95,14 +152,14 @@ def plan(args, pins, evidence):
             if args.explore_profile == "fast":
                 raise ValueError("--seed requires an exploration profile with soak workloads")
             command.extend(["--seed", args.seed])
-        return [(ROOT, command)]
+        return [(ROOT, command, None)]
     if profile == "tla":
         if args.tla_jar is None:
             raise ValueError("tla requires --tla-jar")
         jar = args.tla_jar.resolve(strict=True)
         evidence["tools"]["java"] = output(["java", "-version"], stderr=subprocess.STDOUT)
         evidence["tools"]["tla_jar_sha256"] = digest(jar)
-        return [(ROOT, [str(ROOT / "scripts/run-tla.sh"), str(jar), args.tla_profile, str(results)])]
+        return [(ROOT, [str(ROOT / "scripts/run-tla.sh"), str(jar), args.tla_profile, str(results)], None)]
     if profile == "maelstrom":
         if not args.maelstrom:
             raise ValueError("maelstrom requires --maelstrom")
@@ -113,21 +170,16 @@ def plan(args, pins, evidence):
         distribution = launcher.parent / "lib/maelstrom.jar"
         if not distribution.is_file():
             raise ValueError(f"missing Maelstrom distribution jar: {distribution}")
-        evidence["tools"]["java"] = output(["java", "-version"], stderr=subprocess.STDOUT)
+        evidence["environment"], child_environment = maelstrom_environment(os.environ)
+        evidence["tools"]["java"] = output(
+            ["java", "-version"], stderr=subprocess.STDOUT, env=child_environment,
+        )
         evidence["tools"]["maelstrom_launcher_sha256"] = digest(launcher)
         evidence["tools"]["maelstrom_jar_sha256"] = digest(distribution)
-        evidence["environment"] = {
-            key: os.environ.get(key, default)
-            for key, default in {
-                "RAFTER_MAELSTROM_TIME_LIMIT": "20",
-                "RAFTER_MAELSTROM_RATE": "100",
-                "RAFTER_MAELSTROM_CONCURRENCY": "6",
-            }.items()
-        }
         return [
-            (ROOT, cargo + ["build", "--locked", "--target-dir", target, "-p", "rafter-maelstrom", "--bin", "rafter-maelstrom"]),
+            (ROOT, cargo + ["build", "--locked", "--target-dir", target, "-p", "rafter-maelstrom", "--bin", "rafter-maelstrom"], None),
             (ROOT, [str(ROOT / "scripts/run-maelstrom.sh"), str(launcher),
-                    str(results / "build/debug/rafter-maelstrom"), str(results)]),
+                    str(results / "build/debug/rafter-maelstrom"), str(results)], child_environment),
         ]
 
     if args.starter is None:
@@ -142,9 +194,9 @@ def plan(args, pins, evidence):
     evidence["starter_tools"] = rust_tools(starter)
     evidence["starter_tools"]["openssl"] = output(["openssl", "version"], starter)
     return [
-        (starter, cargo + ["build", "--locked", "--target-dir", target]),
+        (starter, cargo + ["build", "--locked", "--target-dir", target], None),
         (starter, [str(starter / "scripts/demo.sh"), str(results / "build/debug/rafter-starter"),
-                   str(results / "cluster"), str(args.base_port)]),
+                   str(results / "cluster"), str(args.base_port)], None),
     ]
 
 
@@ -157,12 +209,14 @@ def run(args, evidence):
     directory.mkdir()
     evidence["commands"] = []
     status = 0
-    for index, (cwd, command) in enumerate(commands, start=1):
+    for index, (cwd, command, environment) in enumerate(commands, start=1):
         log = directory / f"{index:02d}.log"
         print(f"Recording {' '.join(command)} in {log}", flush=True)
         with log.open("wb") as stream:
             try:
-                status = subprocess.run(command, cwd=cwd, stdout=stream, stderr=subprocess.STDOUT).returncode
+                status = subprocess.run(
+                    command, cwd=cwd, stdout=stream, stderr=subprocess.STDOUT, env=environment,
+                ).returncode
             except OSError as error:
                 stream.write(f"{error}\n".encode())
                 status = 127

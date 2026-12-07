@@ -29,10 +29,18 @@ resolved packages and features, the toolchain, and command logs.
 
 The Rust profile captures the test inventory. Exploration defaults to the
 bounded `fast` profile. Replay a soak seed with
-`--explore-profile raft-soak --seed 0x1234`. The TLA+ profile checks the jar against the pinned checksum in `specs/tla/SHA256SUMS`.
-The Maelstrom profile uses a caller-supplied distribution to run `lin-kv`
-with partitions. The starter profile uses the exact starter commit listed in
-`components.json` and records its three-process crash and snapshot catch-up
-walkthrough.
+`--explore-profile raft-soak --seed 0x1234`. The TLA+ profile checks the jar against the
+pinned checksum in `specs/tla/SHA256SUMS`.
+
+The Maelstrom profile runs `lin-kv` with partitions. It needs a local
+Maelstrom distribution, Java, and gnuplot. [Maelstrom installation guide](https://github.com/jepsen-io/maelstrom/blob/main/doc/01-getting-ready/index.md)
+
+Its receipt records resolved workload and node settings,
+including failure injection and membership changes. The profile creates its
+own state directory and accepts only the Rafter environment settings named
+in the receipt.
+
+The starter profile uses the exact starter commit listed in `components.json`
+and records its three-process crash and snapshot catch-up walkthrough.
 
 [Apache-2.0 license](LICENSE)

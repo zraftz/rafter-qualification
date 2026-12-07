@@ -19,6 +19,11 @@ description = "Verify the component Git pins against Cargo's locked resolution."
 run = ["python3", "scripts/qualify.py", "describe"]
 tools = ["python3", "cargo", "rustc"]
 
+[tasks.runner]
+description = "Check qualification runner settings and evidence recording."
+run = ["python3", "-B", "scripts/test_qualify.py"]
+tools = ["python3"]
+
 [tasks.clippy]
 description = "Lint the workspace and test targets with warnings denied."
 run = ["cargo", "clippy", "--locked", "--workspace", "--all-targets", "--", "-D", "warnings"]
@@ -32,5 +37,5 @@ tools = ["cargo"]
 resources = ["cargo-target"]
 
 [tasks.check]
-description = "Check formatting, architecture, component pins, lints, and tests."
-needs = ["format", "architecture", "pins", "clippy", "test"]
+description = "Check formatting, architecture, component pins, runner behavior, lints, and tests."
+needs = ["format", "architecture", "pins", "runner", "clippy", "test"]
