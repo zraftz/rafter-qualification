@@ -1,0 +1,24 @@
+[package]
+name = "rafter-maelstrom"
+version = "0.0.1"
+description = "Maelstrom linearizable key/value test node for Rafter."
+readme = "README.md"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+rafter.workspace = true
+rafter-codec.workspace = true
+rafter-runtime.workspace = true
+rafter-storage.workspace = true
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+rafter-invariant-test = { path = "../rafter-invariant-test" }
+
+[lints]
+workspace = true

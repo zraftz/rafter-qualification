@@ -1,0 +1,38 @@
+# Rafter Qualification
+
+Qualification exercises a pinned set of Rafter repositories. The workspace
+contains deterministic simulation and bounded exploration, test oracles, a
+Maelstrom linearizable KV node, and a two-group partition and failover test
+using the published kernel, runtime, app, Multi-Raft host, and codec. The TLA+
+models cover replication, quorum reads, snapshots, membership, and trace replay.
+
+## Check the pinned stack
+
+Use Rust 1.88 and Python 3.9 or newer. Resolve and inspect the pinned Git
+sources without compiling with `./scripts/qualify.py describe`. When ready
+to compile, run `zcheck` for formatting, architecture, pins, lints, and tests.
+GitHub Actions also builds the locked workspace.
+
+## Record a qualification run
+
+Use a clean checkout and a fresh output directory outside it. Each run records
+the qualification commit, exact component pins, the Cargo lockfile digest,
+resolved packages and features, the toolchain, and command logs.
+
+```sh
+./scripts/qualify.py run rust /tmp/rafter-rust
+./scripts/qualify.py run explore /tmp/rafter-explore
+./scripts/qualify.py run tla /tmp/rafter-tla --tla-jar /path/to/tla2tools.jar
+./scripts/qualify.py run maelstrom /tmp/rafter-maelstrom --maelstrom /path/to/maelstrom
+./scripts/qualify.py run starter /tmp/rafter-starter-run --starter /path/to/pinned-starter
+```
+
+The Rust profile captures the test inventory. Exploration defaults to the
+bounded `fast` profile. Replay a soak seed with
+`--explore-profile raft-soak --seed 0x1234`. The TLA+ profile checks the jar against the pinned checksum in `specs/tla/SHA256SUMS`.
+The Maelstrom profile uses a caller-supplied distribution to run `lin-kv`
+with partitions. The starter profile uses the exact starter commit listed in
+`components.json` and records its three-process crash and snapshot catch-up
+walkthrough.
+
+[Apache-2.0 license](LICENSE)

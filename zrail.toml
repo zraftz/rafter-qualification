@@ -1,0 +1,59 @@
+# Architecture contract for the standalone qualification workspace.
+schema = 2
+adapters = ["rust"]
+
+[repository]
+roots = ["crates"]
+exclude = ["target/**", "crates/rafter-invariant-test/tests/ui/**"]
+workspace_members = "exact"
+nested_git = "deny"
+submodules = "deny"
+symlinks = "inside"
+
+[dependencies]
+mode = "locked"
+unassigned_packages = "deny"
+cycles = "deny"
+
+[[layer]]
+name = "oracle-macros"
+packages = ["rafter-invariant-test-macros"]
+may_depend_on = []
+reason = "Typed oracle attributes expand without depending on the test harness."
+
+[layer.dependencies]
+external = "locked"
+
+[[layer]]
+name = "oracle"
+packages = ["rafter-invariant-test"]
+may_depend_on = ["oracle-macros"]
+reason = "Shared marker vocabulary and assertions support qualification tests."
+
+[layer.dependencies]
+external = "locked"
+
+[[layer]]
+name = "qualification"
+packages = ["rafter-sim", "rafter-maelstrom", "rafter-stack-test"]
+may_depend_on = ["oracle"]
+reason = "Qualification workloads depend on exact published Git commits and shared test oracles."
+
+[layer.dependencies]
+external = "locked"
+
+[source.rust]
+module_docs = "required"
+facades = "allow"
+entrypoints = "allow"
+tests = "allow"
+
+[source.rust.hygiene]
+unsafe = "deny"
+lint_suppressions = "reasoned"
+deny_macros = ["todo", "unimplemented", "dbg"]
+
+[[source.rust.item_macros]]
+path = "crates/rafter-invariant-test/src/oracle/call.rs"
+name = "impl_oracle_call"
+reason = "The macro declares typed oracle-call implementations for the supported arities."

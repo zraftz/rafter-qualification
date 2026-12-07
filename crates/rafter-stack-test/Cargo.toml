@@ -1,0 +1,20 @@
+[package]
+name = "rafter-stack-test"
+version = "0.0.1"
+description = "Cross-component qualification tests for the pinned Rafter stack."
+publish = false
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dev-dependencies]
+rafter.workspace = true
+rafter-app.workspace = true
+rafter-codec.workspace = true
+rafter-multiraft.workspace = true
+rafter-runtime.workspace = true
+rafter-storage.workspace = true
+
+[lints]
+workspace = true

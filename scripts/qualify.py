@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""Run a qualification profile and record its source, resolution, and logs."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+BASE = {
+    "rafter", "rafter-runtime", "rafter-runtime-api", "rafter-storage",
+    "rafter-crc32", "rafter-codec",
+}
+QUALIFICATION = BASE | {"rafter-app", "rafter-multiraft"}
+STARTER = BASE | {"rafter-app", "rafter-service", "rafter-transport-tls"}
+PROFILES = ("rust", "explore", "tla", "maelstrom", "starter")
+
+
+def output(command, directory=ROOT, **options):
+    return subprocess.check_output(command, cwd=directory, text=True, **options).strip()
+
+
+def digest(file):
+    sha = hashlib.sha256()
+    with file.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            sha.update(chunk)
+    return sha.hexdigest()
+
+
+def checked_graph(directory, pins, required):
+    metadata = json.loads(output(["cargo", "metadata", "--locked", "--format-version", "1"], directory))
+    expected = {
+        package: f"git+{pin['url']}?rev={pin['rev']}#{pin['rev']}"
+        for pin in pins.values()
+        for package in pin["packages"]
+    }
+    features = {node["id"]: node["features"] for node in metadata["resolve"]["nodes"]}
+    found = set()
+    resolved = []
+    for package in metadata["packages"]:
+        name = package["name"]
+        source = package["source"]
+        if name in expected:
+            if name in found or source != expected[name]:
+                raise ValueError(f"unexpected resolution for {name}: {source}")
+            found.add(name)
+        resolved.append({
+            "name": name, "version": package["version"], "source": source,
+            "features": sorted(features.get(package["id"], [])),
+        })
+    if missing := required - found:
+        raise ValueError("missing pinned packages: " + ", ".join(sorted(missing)))
+    return {
+        "lock_sha256": digest(directory / "Cargo.lock"),
+        "pins_used": sorted(found),
+        "packages": sorted(resolved, key=lambda row: (row["name"], row["version"], row["source"] or "")),
+    }
+
+
+def clean_revision(directory, expected=None):
+    if output(["git", "status", "--porcelain", "--untracked-files=all"], directory):
+        raise ValueError(f"qualification requires a clean checkout: {directory}")
+    revision = output(["git", "rev-parse", "HEAD"], directory)
+    if expected and revision != expected:
+        raise ValueError(f"{directory} is at {revision}; expected {expected}")
+    return revision
+
+
+def rust_tools(directory):
+    return {
+        "rustc": output(["rustc", "--version", "--verbose"], directory),
+        "cargo": output(["cargo", "--version"], directory),
+    }
+
+
+def plan(args, pins, evidence):
+    profile = args.profile
+    results = args.directory.resolve()
+    target = str(results / "build")
+    cargo = ["cargo"]
+    if profile == "rust":
+        test = cargo + ["test", "--locked", "--workspace", "--target-dir", target]
+        return [(ROOT, test + ["--", "--list"]), (ROOT, test)]
+    if profile == "explore":
+        command = cargo + [
+            "run", "--locked", "--target-dir", target, "-p", "rafter-sim",
+            "--bin", "rafter-model-check-fast", "--", "--profile", args.explore_profile,
+        ]
+        if args.seed:
+            if args.explore_profile == "fast":
+                raise ValueError("--seed requires an exploration profile with soak workloads")
+            command.extend(["--seed", args.seed])
+        return [(ROOT, command)]
+    if profile == "tla":
+        if args.tla_jar is None:
+            raise ValueError("tla requires --tla-jar")
+        jar = args.tla_jar.resolve(strict=True)
+        evidence["tools"]["java"] = output(["java", "-version"], stderr=subprocess.STDOUT)
+        evidence["tools"]["tla_jar_sha256"] = digest(jar)
+        return [(ROOT, [str(ROOT / "scripts/run-tla.sh"), str(jar), args.tla_profile, str(results)])]
+    if profile == "maelstrom":
+        if not args.maelstrom:
+            raise ValueError("maelstrom requires --maelstrom")
+        launcher = shutil.which(args.maelstrom)
+        if not launcher:
+            raise ValueError(f"cannot find executable {args.maelstrom}")
+        launcher = Path(launcher).resolve()
+        distribution = launcher.parent / "lib/maelstrom.jar"
+        if not distribution.is_file():
+            raise ValueError(f"missing Maelstrom distribution jar: {distribution}")
+        evidence["tools"]["java"] = output(["java", "-version"], stderr=subprocess.STDOUT)
+        evidence["tools"]["maelstrom_launcher_sha256"] = digest(launcher)
+        evidence["tools"]["maelstrom_jar_sha256"] = digest(distribution)
+        evidence["environment"] = {
+            key: os.environ.get(key, default)
+            for key, default in {
+                "RAFTER_MAELSTROM_TIME_LIMIT": "20",
+                "RAFTER_MAELSTROM_RATE": "100",
+                "RAFTER_MAELSTROM_CONCURRENCY": "6",
+            }.items()
+        }
+        return [
+            (ROOT, cargo + ["build", "--locked", "--target-dir", target, "-p", "rafter-maelstrom", "--bin", "rafter-maelstrom"]),
+            (ROOT, [str(ROOT / "scripts/run-maelstrom.sh"), str(launcher),
+                    str(results / "build/debug/rafter-maelstrom"), str(results)]),
+        ]
+
+    if args.starter is None:
+        raise ValueError("starter requires --starter with a clean pinned checkout")
+    if not 1024 <= args.base_port <= 65530:
+        raise ValueError("starter base port must be in 1024..=65530")
+    starter = args.starter.resolve()
+    if results.is_relative_to(starter):
+        raise ValueError("evidence must live outside the starter checkout")
+    evidence["starter_revision"] = clean_revision(starter, pins["rafter-starter"]["rev"])
+    evidence["starter_graph"] = checked_graph(starter, pins, STARTER)
+    evidence["starter_tools"] = rust_tools(starter)
+    evidence["starter_tools"]["openssl"] = output(["openssl", "version"], starter)
+    return [
+        (starter, cargo + ["build", "--locked", "--target-dir", target]),
+        (starter, [str(starter / "scripts/demo.sh"), str(results / "build/debug/rafter-starter"),
+                   str(results / "cluster"), str(args.base_port)]),
+    ]
+
+
+def run(args, evidence):
+    directory = args.directory.resolve()
+    if directory.is_relative_to(ROOT):
+        raise ValueError("evidence must live outside the qualification checkout")
+    evidence["qualification_revision"] = clean_revision(ROOT)
+    commands = plan(args, evidence["pins"], evidence)
+    directory.mkdir()
+    evidence["commands"] = []
+    status = 0
+    for index, (cwd, command) in enumerate(commands, start=1):
+        log = directory / f"{index:02d}.log"
+        print(f"Recording {' '.join(command)} in {log}", flush=True)
+        with log.open("wb") as stream:
+            try:
+                status = subprocess.run(command, cwd=cwd, stdout=stream, stderr=subprocess.STDOUT).returncode
+            except OSError as error:
+                stream.write(f"{error}\n".encode())
+                status = 127
+        evidence["commands"].append({
+            "cwd": str(cwd), "argv": command, "exit_code": status,
+            "log": log.name, "sha256": digest(log),
+        })
+        if status:
+            break
+    evidence["exit_code"] = status
+    (directory / "result.json").write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
+    return status if status >= 0 else 128 - status
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    subcommands = parser.add_subparsers(dest="command", required=True)
+    subcommands.add_parser("describe", help="verify exact Git pins and report locked resolution")
+    runner = subcommands.add_parser("run", help="execute one profile and record its result")
+    runner.add_argument("profile", choices=PROFILES)
+    runner.add_argument("directory", type=Path, help="new output directory outside the source checkout")
+    runner.add_argument(
+        "--explore-profile", default="fast",
+        choices=("fast", "raft-deep", "raft-soak", "raft-nightly", "raft-weekly"),
+    )
+    runner.add_argument("--seed", help="replay one or more comma-separated exploration seeds")
+    runner.add_argument("--tla-jar", type=Path)
+    runner.add_argument("--tla-profile", default="integration", choices=("integration", "core", "read", "snapshot", "membership", "trace"))
+    runner.add_argument("--maelstrom")
+    runner.add_argument("--starter", type=Path)
+    runner.add_argument("--base-port", default=7100, type=int)
+    args = parser.parse_args()
+    pins = json.loads((ROOT / "components.json").read_text(encoding="utf-8"))
+    evidence = {
+        "schema": 1,
+        "pins": pins,
+        "graph": checked_graph(ROOT, pins, QUALIFICATION),
+        "tools": rust_tools(ROOT),
+    }
+    if args.command == "describe":
+        print(json.dumps(evidence, indent=2))
+        return 0
+    evidence["profile"] = args.profile
+    return run(args, evidence)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(f"qualification: {error}")
