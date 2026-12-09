@@ -67,11 +67,13 @@ cargo run --locked -p rafter-invariants -- render-doc --check
 
 The [scheduled workflow](.github/workflows/invariant-replay.yml) uses this
 repository's split component pins for deterministic exploration and Maelstrom.
-It runs deep and soak exploration, the nightly or weekly TLC model, and
+It runs deep and soak exploration, the bounded TLC integration model, and
 partition, restart, snapshot, membership, and application-persistence trials.
-Weekly runs use the unsymmetrized TLC configuration and three Maelstrom
-trials per scenario. The separately pinned release verifier uses the
-candidate release manifest.
+The longer symmetric nightly and unsymmetrized weekly searches run as
+continuations. Each run records exhaustion or a complete checkpoint tied
+to the model and tool. A checkpoint records an unfinished search. Weekly
+runs use three Maelstrom trials per scenario. The release verifier uses
+the separate candidate release manifest.
 
 The [release catalog](docs/raft-release-invariants.md) preserves the 44
 invariant IDs and specifies the split stack's quorum-only read policy.

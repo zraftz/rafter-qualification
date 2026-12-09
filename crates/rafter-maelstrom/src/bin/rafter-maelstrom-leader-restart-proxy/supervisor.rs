@@ -152,11 +152,6 @@ impl Supervisor {
         {
             self.leader_seen_at = Some(Instant::now());
         }
-        if let Some(leader_seen_at) = self.leader_seen_at {
-            if leader_seen_at.elapsed() >= self.restart_delay {
-                self.kill_child_for_restart("leader-observed")?;
-            }
-        }
         Ok(())
     }
 
@@ -187,6 +182,13 @@ impl Supervisor {
             return Ok(());
         }
 
+        if self.proxy_mode == ProxyMode::Leader
+            && self.leader_seen_at.is_some_and(|leader_seen_at| {
+                now.duration_since(leader_seen_at) >= self.restart_delay
+            })
+        {
+            self.kill_child_for_restart("leader-observed")?;
+        }
         if self.proxy_mode == ProxyMode::Scheduled
             && self
                 .scheduled_restart_at

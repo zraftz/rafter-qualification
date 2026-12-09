@@ -21,8 +21,8 @@
 //! The suite is `#[ignore]`d by default and runs on request:
 //!
 //! ```text
-//! scripts/reference-process-check
-//! scripts/reference-source-check -- -p rafter-reference-fenced-lock \
+//! scripts/reference-process
+//! cargo test --manifest-path reference/Cargo.toml --locked -p rafter-reference-fenced-lock \
 //!     --test process_control_plane -- --ignored
 //! ```
 //!

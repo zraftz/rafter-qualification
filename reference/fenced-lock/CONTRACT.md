@@ -1285,7 +1285,7 @@ The suite is labelled integration evidence, and it is `#[ignore]`d by default:
 nightly lanes, while the every-PR lane wants a package build and the
 deterministic suites. Both dependency modes still compile the binary and the
 suite, so a consumer that stopped building is caught everywhere; only running it
-is deferred. `scripts/reference-process-check` gates the selection against
+is deferred. `scripts/reference-process` gates the selection against
 `verification/reference-process-test-inventory.fenced-lock.txt`, alongside the
 ledger's own inventory.
 

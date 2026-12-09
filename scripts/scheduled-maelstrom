@@ -29,5 +29,35 @@ for ((trial=1; trial<=trials; trial++)); do
         cd "$out/trial-$trial"
         export RAFTER_MAELSTROM_ROOT="$PWD/state"
         "$root/scripts/$script" 2>&1 | tee maelstrom.log
+        grep -Fq ':start-partition' maelstrom.log
+        grep -Fq ':network-healed' maelstrom.log
+        logs=(store/lin-kv/latest/node-logs/*.log)
+        case "$2" in
+            membership-change)
+                grep -Fq 'action=enter-joint' "${logs[@]}"
+                grep -Fq 'action=leave-joint' "${logs[@]}"
+                grep -Fq 'complete target=' "${logs[@]}"
+                ;;
+            leader-restart)
+                grep -Fq 'proxy restarting child reason=leader-observed' "${logs[@]}"
+                ;;
+            repeated-restart)
+                awk '/proxy restarting child reason=scheduled/ { count++ }
+                     END { exit count < 3 }' "${logs[@]}"
+                ;;
+            forced-snapshot)
+                grep -Fq 'compacted snapshot' "${logs[@]}"
+                awk 'FNR == 1 { restarted = 0 }
+                     /proxy restarting child/ { restarted = 1 }
+                     restarted && /applied snapshot/ { caught_up = 1 }
+                     END { exit !caught_up }' "${logs[@]}"
+                ;;
+            app-persist-crash)
+                grep -Fq 'crashpoint=RAFTER_MAELSTROM_CRASH_AFTER_APP_PERSIST_ONCE fired' "${logs[@]}"
+                grep -Fq 'child exited with exit status: 42' "${logs[@]}"
+                ;;
+        esac
+        printf 'Observed the %s fault and Maelstrom accepted the history.
+' "$2"
     )
 done

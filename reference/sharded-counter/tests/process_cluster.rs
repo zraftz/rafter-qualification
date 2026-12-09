@@ -1,7 +1,7 @@
 //! Durable, production-shaped process acceptance for the sharded counter.
 //!
 //! These tests are ignored in ordinary package lanes and selected exactly by
-//! `scripts/reference-process-check`. Every wait is predicate-based and
+//! `scripts/reference-process`. Every wait is predicate-based and
 //! bounded; every port is bound ephemerally by the process under test.
 
 use std::{fs, thread};

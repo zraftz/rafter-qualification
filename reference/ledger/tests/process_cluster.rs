@@ -14,7 +14,7 @@
 //! The suite is `#[ignore]`d by default and runs on request:
 //!
 //! ```text
-//! scripts/reference-source-check -- --test process_cluster -- --ignored
+//! cargo test --manifest-path reference/Cargo.toml --locked --test process_cluster -- --ignored
 //! ```
 //!
 //! Ignoring it by default is the program document's own lane split rather than

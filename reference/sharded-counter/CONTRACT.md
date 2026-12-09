@@ -1735,7 +1735,7 @@ The reviewed process inventory exercises:
 
 The exact names live in
 `verification/reference-process-test-inventory.sharded-counter.txt`; both
-selection and execution go through `scripts/reference-process-check`.
+selection and execution go through `scripts/reference-process`.
 
 ### Replayable scheduling profiles
 

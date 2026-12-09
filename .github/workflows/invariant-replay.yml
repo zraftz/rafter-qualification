@@ -11,6 +11,10 @@ on:
         type: choice
         options: [nightly, weekly]
         default: nightly
+      continuation_minutes:
+        description: Override the continuation budget for a checkpoint rehearsal
+        type: number
+        default: 0
 
 permissions:
   contents: read
@@ -69,8 +73,8 @@ jobs:
         with:
           version: '2026.08.11.125311'
           sha256: ab323b79802aedc3203b3f9af37c6aca3ed43f4e0225b36f2aa77b26de46c05f
-      - name: Run the scheduled TLC model
-        run: ./scripts/qualify.py run tla "$RUNNER_TEMP/tlc" --tla-profile "$PROFILE" --tla-jar "$TLA2TOOLS_JAR"
+      - name: Verify the bounded integration model
+        run: ./scripts/qualify.py run tla "$RUNNER_TEMP/tlc" --tla-profile integration --tla-jar "$TLA2TOOLS_JAR"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -78,6 +82,66 @@ jobs:
           path: |
             ${{ runner.temp }}/tlc/*.json
             ${{ runner.temp }}/tlc/*.log
+          if-no-files-found: warn
+
+  tla-continuation:
+    needs: tla
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c1e323688fd81a25caa38c78aa6df2d33d3e20d9
+        with:
+          distribution: temurin
+          java-version: 21.0.11+10.0.LTS
+          architecture: x64
+          check-latest: false
+      - uses: zactionsz/tla-tools@71c0d7d618cd49aa957740719d66a164a170bb70
+        with:
+          version: '2026.08.11.125311'
+          sha256: ab323b79802aedc3203b3f9af37c6aca3ed43f4e0225b36f2aa77b26de46c05f
+      - name: Bind checkpoint cache to the TLC tools and model
+        id: cache-key
+        env:
+          HASH: ${{ hashFiles('scripts/tla-continuation.py', 'specs/tla/raft/Raft.tla', 'specs/tla/raft/Raft*.cfg', 'tools/tla/SHA256SUMS') }}
+        run: printf 'prefix=split-tlc-%s-%s-\n' "$PROFILE" "$HASH" >> "$GITHUB_OUTPUT"
+      - name: Restore the latest compatible lineage
+        if: inputs.continuation_minutes == 0 || github.event_name == 'schedule'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ runner.temp }}/tlc-checkpoint
+          key: ${{ steps.cache-key.outputs.prefix }}${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.cache-key.outputs.prefix }}
+      - name: Explore and retain a complete successor checkpoint
+        id: continue
+        env:
+          MINUTES: ${{ inputs.continuation_minutes || 0 }}
+        run: |
+          scripts/tla-checkpoint-disk-gate "$RUNNER_TEMP/tlc-checkpoint"
+          args=()
+          if [[ "$MINUTES" != 0 ]]; then
+            args=(--minutes "$MINUTES" --checkpoint-minutes 1)
+          fi
+          python3 scripts/tla-continuation.py "$PROFILE" --jar "$TLA2TOOLS_JAR" \
+            --cache "$RUNNER_TEMP/tlc-checkpoint" --output "$RUNNER_TEMP/tlc-continuation" "${args[@]}"
+          result=$(jq -r .result "$RUNNER_TEMP/tlc-continuation/result.json")
+          printf 'result=%s\n' "$result" >> "$GITHUB_OUTPUT"
+          printf 'TLC continuation (%s): %s\n' "$PROFILE" "$result" >> "$GITHUB_STEP_SUMMARY"
+      - name: Save the verified successor checkpoint
+        if: steps.continue.outputs.result == 'checkpointed' && (inputs.continuation_minutes == 0 || github.event_name == 'schedule')
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ runner.temp }}/tlc-checkpoint
+          key: ${{ steps.cache-key.outputs.prefix }}${{ github.run_id }}-${{ github.run_attempt }}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tla-continuation-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/tlc-continuation/*.json
+            ${{ runner.temp }}/tlc-continuation/*.log
           if-no-files-found: warn
 
   maelstrom:
