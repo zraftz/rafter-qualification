@@ -64,23 +64,28 @@ fn canonical_consumer_manifest_has_no_checkout_or_internal_hook_dependency() {
 }
 
 #[test]
-fn the_real_adapter_uses_only_versioned_public_rafter_crates() {
+fn the_real_adapter_uses_only_pinned_public_rafter_crates() {
     assert!(SHARDED_COUNTER_MANIFEST.contains("[dependencies]"));
-    for dependency in [
-        "rafter",
-        "rafter-app",
-        "rafter-multiraft",
-        "rafter-runtime",
-        "rafter-service",
-        "rafter-storage",
-        "rafter-transport-tls",
+    for (dependency, owner) in [
+        ("rafter", "rafter"),
+        ("rafter-app", "rafter-app"),
+        ("rafter-multiraft", "rafter-multiraft"),
+        ("rafter-runtime", "rafter-runtime"),
+        ("rafter-service", "rafter-app"),
+        ("rafter-storage", "rafter-runtime"),
+        ("rafter-transport-tls", "rafter-transport"),
     ] {
-        let requirement = format!("{dependency} = \"=0.0.2-alpha.1\"");
+        let prefix =
+            format!("{dependency} = {{ git = \"https://github.com/zraftz/{owner}.git\", rev = \"");
         assert!(
-            SHARDED_COUNTER_MANIFEST
-                .lines()
-                .any(|line| line.trim() == requirement),
-            "the real adapter must name {dependency} by version"
+            SHARDED_COUNTER_MANIFEST.lines().any(|line| {
+                line.strip_prefix(&prefix)
+                    .and_then(|suffix| suffix.strip_suffix("\" }"))
+                    .is_some_and(|rev| {
+                        rev.len() == 40 && rev.bytes().all(|byte| byte.is_ascii_hexdigit())
+                    })
+            }),
+            "the real adapter must pin {dependency} to its repository"
         );
     }
     assert!(

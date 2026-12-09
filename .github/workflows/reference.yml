@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 env:
   RUSTUP_TOOLCHAIN: 1.88.0
 
@@ -23,6 +27,7 @@ jobs:
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt
       - name: Check external consumers at the Rust compatibility floor
         run: |
+          scripts/qualify.py describe --reference > reference-pins.json
           cargo fmt --manifest-path reference/Cargo.toml --all -- --check
           cargo test --manifest-path reference/Cargo.toml --locked --workspace
           scripts/reference-process --list-only
@@ -37,6 +42,7 @@ jobs:
           name: reference-consumer-evidence-${{ github.run_attempt }}
           path: |
             reference-process.log
+            reference-pins.json
             ${{ runner.temp }}/reference-archive/
             ${{ runner.temp }}/counter-fast/
           if-no-files-found: warn

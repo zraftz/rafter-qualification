@@ -234,7 +234,8 @@ def run(args, evidence):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     subcommands = parser.add_subparsers(dest="command", required=True)
-    subcommands.add_parser("describe", help="verify exact Git pins and report locked resolution")
+    describe = subcommands.add_parser("describe", help="verify exact Git pins and report locked resolution")
+    describe.add_argument("--reference", action="store_true", help="verify the external consumer lockfile")
     runner = subcommands.add_parser("run", help="execute one profile and record its result")
     runner.add_argument("profile", choices=PROFILES)
     runner.add_argument("directory", type=Path, help="new output directory outside the source checkout")
@@ -250,11 +251,14 @@ def main():
     runner.add_argument("--base-port", default=7100, type=int)
     args = parser.parse_args()
     pins = json.loads((ROOT / "components.json").read_text(encoding="utf-8"))
+    reference = args.command == "describe" and args.reference
+    workspace = ROOT / "reference" if reference else ROOT
+    packages = STARTER | {"rafter-multiraft"} if reference else QUALIFICATION
     evidence = {
         "schema": 1,
         "pins": pins,
-        "graph": checked_graph(ROOT, pins, QUALIFICATION),
-        "tools": rust_tools(ROOT),
+        "graph": checked_graph(workspace, pins, packages),
+        "tools": rust_tools(workspace),
     }
     if args.command == "describe":
         print(json.dumps(evidence, indent=2))
