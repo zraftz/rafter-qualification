@@ -69,6 +69,9 @@ The [scheduled workflow](.github/workflows/invariant-replay.yml) uses this
 repository's split component pins for deterministic exploration and Maelstrom.
 It runs deep and soak exploration, the bounded TLC integration model, and
 partition, restart, snapshot, membership, and application-persistence trials.
+Both scheduled tiers use the reviewed simulator bounds and six source-derived
+seeds for their own tier. The standalone `raft-weekly` profile requires a
+runner with at least 32 GiB of RAM.
 The longer symmetric nightly and unsymmetrized weekly searches run as
 continuations. Each run records exhaustion or a complete checkpoint tied
 to the model and tool. A checkpoint records an unfinished search. Weekly

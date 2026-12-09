@@ -41,10 +41,25 @@ jobs:
           MODE: ${{ matrix.mode }}
         run: |
           mode="$MODE"
+          args=()
           if [[ "$mode" == scheduled ]]; then
-            mode="raft-$PROFILE"
+            policy=$(jq -ce --arg tier "$PROFILE" '.profiles[$tier].runners.simulator.configuration' verification/raft-invariant-profiles.json)
+            mode=$(jq -er '.model_profile' <<< "$policy")
+            count=$(jq -er '.seed_count' <<< "$policy")
+            seeds=$(python3 - "$PROFILE" "$GITHUB_SHA" "$count" <<'PYSEEDS'
+          from hashlib import sha256
+          import sys
+          tier, revision, count = sys.argv[1:]
+          seeds = []
+          for index in range(int(count)):
+              message = f"scheduled-simulator-seed-v1\0{tier}\0{revision}\0{index}"
+              seeds.append(hex(int.from_bytes(sha256(message.encode()).digest()[:8], "big")))
+          print(",".join(seeds))
+          PYSEEDS
+            )
+            args=(--seed "$seeds")
           fi
-          ./scripts/qualify.py run explore "$RUNNER_TEMP/explore" --explore-profile "$mode"
+          ./scripts/qualify.py run explore "$RUNNER_TEMP/explore" --explore-profile "$mode" "${args[@]}"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
