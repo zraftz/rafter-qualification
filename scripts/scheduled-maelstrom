@@ -53,8 +53,10 @@ for ((trial=1; trial<=trials; trial++)); do
                      END { exit !caught_up }' "${logs[@]}"
                 ;;
             app-persist-crash)
-                grep -Fq 'crashpoint=RAFTER_MAELSTROM_CRASH_AFTER_APP_PERSIST_ONCE fired' "${logs[@]}"
-                grep -Fq 'child exited with exit status: 42' "${logs[@]}"
+                awk 'FNR == 1 { crashed = 0 }
+                     /crashpoint=RAFTER_MAELSTROM_CRASH_AFTER_APP_PERSIST_ONCE fired/ { crashed = 1 }
+                     crashed && / role=leader |compacted snapshot/ { recovered = 1 }
+                     END { exit !recovered }' "${logs[@]}"
                 ;;
         esac
         printf 'Observed the %s fault and Maelstrom accepted the history.
