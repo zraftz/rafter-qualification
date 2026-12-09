@@ -55,7 +55,7 @@ pub(super) fn run() -> Result<(), Box<dyn Error>> {
         match rx.recv_timeout(Duration::from_millis(20)) {
             Ok(Event::Stdin(line)) => supervisor.handle_stdin(&line)?,
             Ok(Event::ChildStdout(line)) => supervisor.handle_child_stdout(&line)?,
-            Ok(Event::ChildStderr(line)) => supervisor.handle_child_stderr(&line)?,
+            Ok(Event::ChildStderr(line)) => supervisor.handle_child_stderr(&line),
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(()),
         }
@@ -143,7 +143,7 @@ impl Supervisor {
         Ok(())
     }
 
-    fn handle_child_stderr(&mut self, line: &str) -> Result<(), Box<dyn Error>> {
+    fn handle_child_stderr(&mut self, line: &str) {
         eprintln!("{line}");
         if self.proxy_mode == ProxyMode::Leader
             && reports_leader(line)
@@ -152,7 +152,6 @@ impl Supervisor {
         {
             self.leader_seen_at = Some(Instant::now());
         }
-        Ok(())
     }
 
     fn check_child_exit(&mut self) -> Result<(), Box<dyn Error>> {
