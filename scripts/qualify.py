@@ -145,7 +145,7 @@ def plan(args, pins, evidence):
         return [(ROOT, test + ["--", "--list"], None), (ROOT, test, None)]
     if profile == "explore":
         command = cargo + [
-            "run", "--locked", "--target-dir", target, "-p", "rafter-sim",
+            "run", "--release", "--locked", "--target-dir", target, "-p", "rafter-sim",
             "--bin", "rafter-model-check-fast", "--", "--profile", args.explore_profile,
         ]
         if args.seed:
@@ -244,7 +244,7 @@ def main():
     )
     runner.add_argument("--seed", help="replay one or more comma-separated exploration seeds")
     runner.add_argument("--tla-jar", type=Path)
-    runner.add_argument("--tla-profile", default="integration", choices=("integration", "core", "read", "snapshot", "membership", "trace"))
+    runner.add_argument("--tla-profile", default="integration", choices=("integration", "core", "read", "snapshot", "membership", "trace", "nightly", "weekly"))
     runner.add_argument("--maelstrom")
     runner.add_argument("--starter", type=Path)
     runner.add_argument("--base-port", default=7100, type=int)

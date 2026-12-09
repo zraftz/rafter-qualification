@@ -43,6 +43,16 @@ in the receipt.
 The starter profile uses the exact starter commit listed in `components.json`
 and records its three-process crash and snapshot catch-up walkthrough.
 
+## Exercise the reference consumers
+
+The ledger, fenced lock, and sharded counter are separate consumers of the
+locked split sources. Run `cargo test --manifest-path reference/Cargo.toml
+--locked --workspace` for their deterministic suites. Run
+`scripts/reference-process` for the reviewed process suites and
+`scripts/reference-archive-check EVIDENCE_DIRECTORY` for an offline
+consumer build from a locked source archive. The reference workflow uses
+Rust 1.88 for all three checks.
+
 ## Verify the invariant catalog
 
 The [44-invariant catalog](docs/raft-invariants.md) and its evidence policy
@@ -55,10 +65,13 @@ catalog matches the registry with:
 cargo run --locked -p rafter-invariants -- render-doc --check
 ```
 
-The [original-profile replay](.github/workflows/invariant-replay.yml) runs the
-`pr`, `nightly`, or `weekly` profile against a pinned original
-`zsumz/rafter` checkout and retains the reports. Its verdicts apply to that
-checkout. The split release stack requires its own source-bound verdicts.
+The [scheduled workflow](.github/workflows/invariant-replay.yml) uses this
+repository's split component pins for deterministic exploration and Maelstrom.
+It runs deep and soak exploration, the nightly or weekly TLC model, and
+partition, restart, snapshot, membership, and application-persistence trials.
+Weekly runs use the unsymmetrized TLC configuration and three Maelstrom
+trials per scenario. The separately pinned release verifier uses the
+candidate release manifest.
 
 The [release catalog](docs/raft-release-invariants.md) preserves the 44
 invariant IDs and specifies the split stack's quorum-only read policy.

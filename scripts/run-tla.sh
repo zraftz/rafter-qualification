@@ -3,7 +3,7 @@
 set -eu
 
 usage() {
-    printf 'Usage: %s TLA2TOOLS_JAR [integration|core|read|snapshot|membership|trace] [OUTPUT_PARENT]\n' "$0"
+    printf 'Usage: %s TLA2TOOLS_JAR [integration|core|read|snapshot|membership|trace|nightly|weekly] [OUTPUT_PARENT]\n' "$0"
 }
 
 case "${1:-}" in
@@ -33,6 +33,8 @@ profile=${2:-integration}
 module=Raft.tla
 workers=4
 case "$profile" in
+    nightly) config=RaftNightly.cfg ;;
+    weekly) config=Raft.cfg ;;
     integration) config=RaftIntegrationUnsymmetrized.cfg ;;
     core) config=RaftCoreObligation.cfg ;;
     read) config=RaftReadObligation.cfg ;;
@@ -74,4 +76,4 @@ fi
 
 printf 'TLC configuration %s, run directory %s\n' "$config" "$run_dir"
 cd "$run_dir"
-exec java -cp "$jar" tlc2.TLC -workers "$workers" -seed 2026081101 -fp 0 -config "$config" "$module"
+exec java -XX:+UseParallelGC -Xmx"${RAFTER_TLA_MAX_HEAP:-8g}" -cp "$jar" tlc2.TLC -workers "$workers" -seed 2026081101 -fp 0 -config "$config" "$module"

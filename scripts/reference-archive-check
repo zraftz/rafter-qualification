@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Verify an offline consumer build from the complete locked split-source archive.
+set -euo pipefail
+
+if (( $# != 1 )); then
+    printf 'usage: %s EVIDENCE_DIRECTORY\n' "$0" >&2
+    exit 2
+fi
+root=$(cd -- "$(dirname -- "$0")/.." && pwd)
+mkdir -- "$1"
+out=$(cd -- "$1" && pwd)
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/rafter-reference-archive.XXXXXXXX")
+trap 'rm -rf -- "$scratch"' EXIT
+
+git -C "$root" archive --format=tar HEAD Cargo.toml reference | tar -xf - -C "$scratch"
+cargo vendor --locked --versioned-dirs --manifest-path "$scratch/reference/Cargo.toml" \
+    "$scratch/vendor" > "$scratch/vendor-config.toml"
+tar -C "$scratch" -cf "$scratch/reference-sources.tar" Cargo.toml reference vendor
+(cd "$scratch" && shasum -a 256 reference-sources.tar) > "$out/SHA256SUMS"
+mkdir "$scratch/consumer"
+tar -xf "$scratch/reference-sources.tar" -C "$scratch/consumer"
+sed "s|$scratch/vendor|$scratch/consumer/vendor|g" "$scratch/vendor-config.toml" > "$scratch/consumer-config.toml"
+(
+    cd "$scratch/consumer"
+    CARGO_HOME="$scratch/cold-cargo" cargo --config "$scratch/consumer-config.toml" test --offline --locked \
+        --manifest-path reference/Cargo.toml --workspace
+) 2>&1 | tee "$out/tests.log"

@@ -1,0 +1,27 @@
+[package]
+name = "rafter-reference-ledger"
+version = "0.0.0"
+description = "Independent ledger acceptance system for Rafter's public application surface."
+readme = "CONTRACT.md"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+rafter = { git = "https://github.com/zraftz/rafter.git", rev = "e6aa7588d1c2570b13a7a555ca9e86292d2909d0" }
+rafter-app = { git = "https://github.com/zraftz/rafter-app.git", rev = "8025da8dddef2eb8e4388b12e41d5e0bbadd9495" }
+rafter-runtime = { git = "https://github.com/zraftz/rafter-runtime.git", rev = "21c1e85e47a8fc288365c5e0c475ee16daa73d17" }
+rafter-reference-harness.workspace = true
+rafter-storage = { git = "https://github.com/zraftz/rafter-runtime.git", rev = "21c1e85e47a8fc288365c5e0c475ee16daa73d17" }
+
+[lints]
+workspace = true
+
+# The `ledger-node` binary is one OS process per replica. It is discovered from
+# `src/bin/ledger-node/main.rs` rather than declared here, because the
+# dependency-boundary test scans this manifest for the substring a checkout
+# dependency would introduce and a declared target location is spelled the same
+# way. It is a binary rather than an example so that the process suite can find
+# a built copy through `CARGO_BIN_EXE_ledger-node` in both dependency modes.

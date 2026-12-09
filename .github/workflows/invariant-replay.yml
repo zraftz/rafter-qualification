@@ -1,135 +1,127 @@
-name: Replay the original Rafter invariant profiles
+name: Scheduled split-stack qualification
 
 on:
-  pull_request:
-    paths:
-      - .github/actions/invariant-replay/**
-      - .github/workflows/invariant-replay.yml
+  schedule:
+    - cron: '0 9 * * 0-5'
+    - cron: '0 7 * * 6'
   workflow_dispatch:
     inputs:
       profile:
-        description: Original invariant evidence profile
+        description: Qualification profile
         type: choice
-        options: [pr, nightly, weekly]
-        default: pr
+        options: [nightly, weekly]
+        default: nightly
 
 permissions:
   contents: read
 
-jobs:
-  plan:
-    name: Select the original evidence profile
-    runs-on: ubuntu-24.04
-    outputs:
-      profile: ${{ steps.profile.outputs.profile }}
-      layers: ${{ steps.profile.outputs.layers }}
-    steps:
-      - id: profile
-        env:
-          PROFILE: ${{ inputs.profile || 'pr' }}
-        run: |
-          case "$PROFILE" in
-            pr) layers='["tests","simulator","tla"]' ;;
-            nightly|weekly) layers='["tests","simulator","tla","maelstrom"]' ;;
-            *) exit 1 ;;
-          esac
-          printf 'profile=%s\nlayers=%s\n' "$PROFILE" "$layers" >> "$GITHUB_OUTPUT"
+env:
+  RUSTUP_TOOLCHAIN: 1.88.0
+  PROFILE: ${{ inputs.profile || (github.event.schedule == '0 7 * * 6' && 'weekly' || 'nightly') }}
 
-  produce:
-    name: Produce original ${{ matrix.layer }} evidence
-    needs: plan
+jobs:
+  exploration:
     runs-on: ubuntu-24.04
-    timeout-minutes: 360
+    timeout-minutes: 350
     strategy:
       fail-fast: false
       matrix:
-        layer: ${{ fromJSON(needs.plan.outputs.layers) }}
-    defaults:
-      run:
-        shell: bash
-        working-directory: legacy-source
-    env:
-      PROFILE: ${{ needs.plan.outputs.profile }}
-      LAYER: ${{ matrix.layer }}
+        mode: [scheduled, raft-deep, raft-soak]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/invariant-replay
-        with:
-          tla: ${{ matrix.layer == 'tla' }}
-          maelstrom: ${{ matrix.layer == 'maelstrom' }}
-      - name: Check verifier fixtures in their original workspace
-        if: ${{ matrix.layer == 'tests' }}
-        run: cargo test --locked -p rafter-invariants --lib
-      - name: Run the original evidence producer
-        run: cargo run --locked -p rafter-invariants -- run --profile "$PROFILE" --layer "$LAYER"
-      - name: Upload the evidence and replay inputs for this layer
-        if: ${{ always() }}
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - name: Explore and retain a replayable seed
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          mode="$MODE"
+          if [[ "$mode" == scheduled ]]; then
+            mode="raft-$PROFILE"
+          fi
+          seed="0x$(git rev-parse HEAD | cut -c1-16)"
+          ./scripts/qualify.py run explore "$RUNNER_TEMP/explore" --explore-profile "$mode" --seed "$seed"
+      - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: original-invariant-layer-${{ env.PROFILE }}-${{ github.run_attempt }}-${{ env.LAYER }}
-          path: legacy-source/artifacts/invariants/
-          include-hidden-files: true
+          name: explore-${{ matrix.mode }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/explore/*.json
+            ${{ runner.temp }}/explore/*.log
           if-no-files-found: warn
 
-  verify:
-    name: Verify the 44 original invariant verdicts
-    needs: [plan, produce]
-    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+  tla:
     runs-on: ubuntu-24.04
-    timeout-minutes: 110
-    defaults:
-      run:
-        shell: bash
-        working-directory: legacy-source
-    env:
-      PROFILE: ${{ needs.plan.outputs.profile }}
-      LAYERS: ${{ needs.plan.outputs.layers }}
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/invariant-replay
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: actions/setup-java@c1e323688fd81a25caa38c78aa6df2d33d3e20d9
         with:
-          tla: 'true'
-          maelstrom: ${{ needs.plan.outputs.profile != 'pr' }}
-      - name: Download the evidence from this run and attempt
-        uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
+          distribution: temurin
+          java-version: 21.0.11+10.0.LTS
+          architecture: x64
+          check-latest: false
+      - uses: zactionsz/tla-tools@71c0d7d618cd49aa957740719d66a164a170bb70
         with:
-          pattern: original-invariant-layer-${{ env.PROFILE }}-${{ github.run_attempt }}-*
-          path: legacy-source/artifacts/invariants
-          merge-multiple: true
-      - name: Build the original verifier and its Maelstrom replay binary
-        run: |
-          cargo build --locked -p rafter-invariants
-          if [[ "$PROFILE" != pr ]]; then
-            cargo build --locked -p rafter-maelstrom --bins
-          fi
-      - name: Independently verify this attempt's complete report
-        run: |
-          mapfile -t layers < <(jq -er '.[]' <<< "$LAYERS")
-          results=()
-          for layer in "${layers[@]}"; do
-            results+=(--result "artifacts/invariants/$PROFILE-$layer.json")
-          done
-          "$CARGO_TARGET_DIR/debug/rafter-invariants" check --profile "$PROFILE" \
-            --source-ref "$LEGACY_REF" "${results[@]}" --output-dir "$RUNNER_TEMP/invariant-report"
-          "$CARGO_TARGET_DIR/debug/rafter-invariants" verify-report-set \
-            --profile "$PROFILE" --report-dir "$RUNNER_TEMP/invariant-report"
-          {
-            printf '### Original workspace invariant replay\n\n'
-            printf 'Source zsumz/rafter@%s\n\n' "$LEGACY_REF"
-            cat "$RUNNER_TEMP/invariant-report/$PROFILE.md"
-          } >> "$GITHUB_STEP_SUMMARY"
-      - name: Retain reports and independent verification diagnostics
-        if: ${{ always() }}
+          version: '2026.08.11.125311'
+          sha256: ab323b79802aedc3203b3f9af37c6aca3ed43f4e0225b36f2aa77b26de46c05f
+      - name: Run the scheduled TLC model
+        run: ./scripts/qualify.py run tla "$RUNNER_TEMP/tlc" --tla-profile "$PROFILE" --tla-jar "$TLA2TOOLS_JAR"
+      - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: original-invariant-report-${{ env.PROFILE }}-${{ github.run_attempt }}
+          name: tla-${{ github.run_attempt }}
           path: |
-            ${{ runner.temp }}/invariant-report/
-            legacy-source/target/rafter-invariants/verifier-evidence/
-            legacy-source/target/rafter-invariants/telemetry/
-          include-hidden-files: true
+            ${{ runner.temp }}/tlc/*.json
+            ${{ runner.temp }}/tlc/*.log
+          if-no-files-found: warn
+
+  maelstrom:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [partition, membership-change, leader-restart, repeated-restart, forced-snapshot, app-persist-crash]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: zactionsz/setup-maelstrom@8a9d98910169eaa2ad22a8e7a46ca8a72e9e8e2b
+        with:
+          version: '0.2.4'
+          sha256: 301ec71d6b12af0d765edb413f5cf5aa1046b5609bd4e31376a0b549548e5799
+          java-version: 21.0.11+10.0.LTS
+          analysis-tools: 'true'
+      - name: Verify the lock and run linearizability trials
+        env:
+          SCENARIO: ${{ matrix.scenario }}
+        run: scripts/scheduled-maelstrom "$PROFILE" "$SCENARIO" "$RUNNER_TEMP/maelstrom"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: maelstrom-${{ matrix.scenario }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/maelstrom/
+          if-no-files-found: warn
+
+  counter:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - name: Run the scheduled Multi-Raft reference workload
+        run: scripts/counter-profile "counter-$PROFILE" --artifacts "$RUNNER_TEMP/counter"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: counter-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/counter/
           if-no-files-found: warn

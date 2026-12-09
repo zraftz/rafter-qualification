@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Run the split stack's lin-kv scenarios in independent stores.
+set -euo pipefail
+
+if (( $# != 3 )); then
+    printf 'usage: %s nightly|weekly SCENARIO OUTPUT\n' "$0" >&2
+    exit 2
+fi
+case "$1" in
+    nightly) trials=1 ;;
+    weekly) trials=3 ;;
+    *) exit 2 ;;
+esac
+case "$2" in
+    partition) script=maelstrom-lin-kv ;;
+    membership-change|leader-restart|repeated-restart|forced-snapshot|app-persist-crash)
+        script="maelstrom-lin-kv-$2" ;;
+    *) exit 2 ;;
+esac
+
+root=$(cd -- "$(dirname -- "$0")/.." && pwd)
+mkdir -- "$3"
+out=$(cd -- "$3" && pwd)
+"$root/scripts/qualify.py" describe > "$out/pins.json"
+git -C "$root" rev-parse HEAD > "$out/qualification-sha"
+for ((trial=1; trial<=trials; trial++)); do
+    mkdir "$out/trial-$trial" "$out/trial-$trial/state"
+    (
+        cd "$out/trial-$trial"
+        export RAFTER_MAELSTROM_ROOT="$PWD/state"
+        "$root/scripts/$script" 2>&1 | tee maelstrom.log
+    )
+done

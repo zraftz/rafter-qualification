@@ -1,0 +1,19 @@
+[package]
+name = "rafter-transport-tcp-insecure"
+version = "0.0.2-alpha.1"
+description = "Blocking insecure demo-only TCP transport for Rafter peer messages."
+readme = "README.md"
+publish = false
+keywords = ["raft", "tcp", "transport", "consensus", "demo"]
+categories = ["network-programming"]
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+rafter = { git = "https://github.com/zraftz/rafter.git", rev = "e6aa7588d1c2570b13a7a555ca9e86292d2909d0" }
+rafter-codec = { git = "https://github.com/zraftz/rafter-transport.git", rev = "242441e4caf3368ec7bea3059f0f4c89d39542de" }
+
+[lints]
+workspace = true

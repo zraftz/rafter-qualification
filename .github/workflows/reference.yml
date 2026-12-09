@@ -1,0 +1,42 @@
+name: Reference consumers
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RUSTUP_TOOLCHAIN: 1.88.0
+
+jobs:
+  consumers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt
+      - name: Check external consumers at the Rust compatibility floor
+        run: |
+          cargo fmt --manifest-path reference/Cargo.toml --all -- --check
+          cargo test --manifest-path reference/Cargo.toml --locked --workspace
+          scripts/reference-process --list-only
+          scripts/counter-profile counter-fast --artifacts "$RUNNER_TEMP/counter-fast"
+      - name: Test the locked source archive offline on Rust 1.88
+        run: scripts/reference-archive-check "$RUNNER_TEMP/reference-archive"
+      - name: Run durable process and authenticated transport acceptance
+        run: scripts/reference-process | tee reference-process.log
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reference-consumer-evidence-${{ github.run_attempt }}
+          path: |
+            reference-process.log
+            ${{ runner.temp }}/reference-archive/
+            ${{ runner.temp }}/counter-fast/
+          if-no-files-found: warn

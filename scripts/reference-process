@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Execute the reviewed ignored process tests against the locked split stack.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+mode=()
+case "${1:-}" in
+    "") ;;
+    --list-only) mode=(--list-only) ;;
+    *) printf 'usage: %s [--list-only]\n' "$0" >&2; exit 2 ;;
+esac
+while IFS=: read -r package suite file; do
+    inventory="verification/$file"
+    count=$(wc -l < "$inventory" | tr -d '[:space:]')
+    scripts/cargo-test-exact "$count" - --inventory "$inventory" "${mode[@]}" \
+        --manifest-path reference/Cargo.toml --locked --package "$package" --test "$suite" \
+        -- --ignored --test-threads=1
+done < verification/reference-process-suites.txt
